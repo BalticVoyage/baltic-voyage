@@ -32,7 +32,11 @@ export async function POST(req: NextRequest) {
 
   const db = createAdminClient();
   for (const [deviceId, deviceFixes] of byDevice) {
-    const { data: prevRows, error: prevError } = await db.rpc("last_good_position", { p_device: deviceId });
+    const earliest = deviceFixes.reduce((a, f) => (f.recordedAt < a ? f.recordedAt : a), deviceFixes[0].recordedAt);
+    const { data: prevRows, error: prevError } = await db.rpc("last_good_position", {
+      p_device: deviceId,
+      p_before: earliest.toISOString(),
+    });
     if (prevError) return NextResponse.json({ error: prevError.message }, { status: 500 });
     const prev = prevRows?.[0] ? { recordedAt: new Date(prevRows[0].recorded_at), lat: prevRows[0].lat, lon: prevRows[0].lon } : null;
 

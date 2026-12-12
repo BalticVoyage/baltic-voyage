@@ -16,10 +16,10 @@ export default async function JournalPage() {
     .from("posts")
     .select(
       `id, body, lang, visibility, created_at,
-       author:profiles(display_name),
+       author:profiles!posts_author_id_fkey(display_name),
        media(id, kind, path, preview_path, width, height, sort),
        post_translations(locale, body),
-       comments(id, body, lang, translations, created_at, author_id, author:profiles(display_name)),
+       comments(id, body, lang, translations, created_at, author_id, author:profiles!comments_author_id_fkey(display_name)),
        reactions(emoji, user_id)`,
     )
     .order("created_at", { ascending: false })
