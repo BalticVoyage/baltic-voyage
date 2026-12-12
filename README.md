@@ -30,8 +30,9 @@ MapLibre + OpenFreeMap + OpenSeaMap · Overland iPhone app for background GPS tr
 
 ## Deploys
 
-Netlify (free plan) builds private repositories only for commits from a single contributor, so all commits are
-authored as the repository owner (`git config user.name/user.email` set locally in the clone).
+Every push to `main` deploys to Netlify (https://baltic-voyage.netlify.app). The repository is public because the
+Netlify free plan blocks builds of private repositories for unrecognised commit authors. No secrets live in the repo:
+keys are set as environment variables in Netlify and Supabase.
 
 ## Track filtering
 
