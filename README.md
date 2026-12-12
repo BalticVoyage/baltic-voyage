@@ -28,6 +28,11 @@ MapLibre + OpenFreeMap + OpenSeaMap · Overland iPhone app for background GPS tr
    Suggested: tracking mode "significant change" off, desired accuracy "best", points per batch 50, send interval 5 min.
 5. **Subdomain**: in the DNS settings of mo-de-sign.de add a CNAME `voyage` pointing to the hosting provider.
 
+## Deploys
+
+Netlify (free plan) builds private repositories only for commits from a single contributor, so all commits are
+authored as the repository owner (`git config user.name/user.email` set locally in the clone).
+
 ## Track filtering
 
 `src/lib/track.ts` flags fixes with poor accuracy or impossible jumps (> 25 kn between fixes) — GPS jamming and spoofing
