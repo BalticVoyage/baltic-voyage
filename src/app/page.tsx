@@ -1,8 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { Header } from "@/components/Header";
 import { VoyageMap, type TrackPoint } from "@/components/VoyageMap";
-import { signOut } from "./login/actions";
 
 export default async function Home() {
   const { locale, t } = await getMessages();
@@ -18,17 +17,7 @@ export default async function Home() {
 
   return (
     <main className="relative flex h-dvh flex-col">
-      <header className="z-10 flex items-center justify-between gap-3 bg-sky-900 px-4 py-3 text-white">
-        <h1 className="text-lg font-semibold">{t.appName}</h1>
-        <div className="flex items-center gap-3">
-          <div className="rounded bg-white/90 p-0.5">
-            <LanguageSwitcher current={locale} />
-          </div>
-          <form action={signOut}>
-            <button className="text-sm text-sky-100 hover:text-white">{t.logout}</button>
-          </form>
-        </div>
-      </header>
+      <Header t={t} locale={locale} active="map" />
       <div className="relative flex-1">
         <VoyageMap track={track} />
         <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white/95 p-3 text-sm shadow">

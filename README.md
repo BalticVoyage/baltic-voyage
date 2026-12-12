@@ -9,14 +9,14 @@ MapLibre + OpenFreeMap + OpenSeaMap · Overland iPhone app for background GPS tr
 ## Status
 
 - [x] Slice 1: invite-only login (DE/FR/EN), Overland ingest with GPS-jamming filter, live track map
-- [ ] Slice 2: logbook posts with photos, comments, auto-translation
+- [x] Slice 2: logbook posts with photos/videos (crew), crew-only notes, comments + reactions (followers), auto-translation via DeepL
 - [ ] Slice 3: planned route (two return options), plan vs actual
 - [ ] Slice 4: weather windows (Open-Meteo + polars + family limits), baby tools
 - [ ] Later: photo book PDF
 
 ## Setup
 
-1. **Supabase**: create a project (region: EU, e.g. Frankfurt). In the SQL editor run `supabase/migrations/0001_init.sql`.
+1. **Supabase**: create a project (region: EU, e.g. Frankfurt). In the SQL editor run the files in `supabase/migrations/` in order.
    - Authentication → URL configuration: Site URL `https://voyage.mo-de-sign.de`, redirect URL `https://voyage.mo-de-sign.de/auth/callback`
      (and `http://localhost:3000/auth/callback` for development).
    - Invite people: Authentication → Users → Invite user. Make the crew crew:
