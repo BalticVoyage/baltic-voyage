@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Baltic Voyage
 
-## Getting Started
+Private family sailing journal for a Baltic summer (Brøndby → Göta Canal → Stockholm → Finland → Estonia → home).
+Crew post logbook entries and photos; invited family and friends follow the live track and comment.
 
-First, run the development server:
+**Stack:** Next.js (web app, installable on iPhone/iPad home screen) · Supabase (Postgres + PostGIS, login, storage) ·
+MapLibre + OpenFreeMap + OpenSeaMap · Overland iPhone app for background GPS tracking · Open-Meteo for weather.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Status
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- [x] Slice 1: invite-only login (DE/FR/EN), Overland ingest with GPS-jamming filter, live track map
+- [ ] Slice 2: logbook posts with photos, comments, auto-translation
+- [ ] Slice 3: planned route (two return options), plan vs actual
+- [ ] Slice 4: weather windows (Open-Meteo + polars + family limits), baby tools
+- [ ] Later: photo book PDF
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Setup
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **Supabase**: create a project (region: EU, e.g. Frankfurt). In the SQL editor run `supabase/migrations/0001_init.sql`.
+   - Authentication → URL configuration: Site URL `https://voyage.mo-de-sign.de`, redirect URL `https://voyage.mo-de-sign.de/auth/callback`
+     (and `http://localhost:3000/auth/callback` for development).
+   - Invite people: Authentication → Users → Invite user. Make the crew crew:
+     `update profiles set role = 'crew' where id in (select id from auth.users where email in ('…', '…'));`
+2. **Environment**: copy `.env.example` to `.env.local` and fill in the values (same values in the hosting provider).
+3. **Run locally**: `npm install`, `npm run dev`, open http://localhost:3000. Tests: `npm test`.
+4. **Overland** (each crew iPhone): install *Overland GPS Tracker* from the App Store → Settings → Receiver Endpoint
+   `https://voyage.mo-de-sign.de/api/overland?device=<name>`, Access Token = `OVERLAND_TOKEN`.
+   Suggested: tracking mode "significant change" off, desired accuracy "best", points per batch 50, send interval 5 min.
+5. **Subdomain**: in the DNS settings of mo-de-sign.de add a CNAME `voyage` pointing to the hosting provider.
 
-## Learn More
+## Track filtering
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`src/lib/track.ts` flags fixes with poor accuracy or impossible jumps (> 25 kn between fixes) — GPS jamming and spoofing
+are common in the Gulf of Finland and near Kaliningrad. Flagged points are stored but hidden from the map.

@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
+// Every page is private and per-user, so nothing is prerendered or cached.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
