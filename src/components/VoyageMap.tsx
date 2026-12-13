@@ -3,13 +3,23 @@ import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 
 export type TrackPoint = { t: string; lat: number; lon: number; kn: number | null };
+export type MapRoute = {
+  id: string;
+  color: string;
+  active: boolean;
+  coords: [number, number][];
+  harbours: { name: string; lon: number; lat: number }[];
+};
 
 // Free, key-less base map + OpenSeaMap seamarks (buoys, lights, harbours).
 const BASE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const SEAMARKS = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png";
 const HOME: [number, number] = [12.42, 55.63]; // Brøndby Havn
 
-export function VoyageMap({ track }: { track: TrackPoint[] }) {
+// Worker file copied to public/ at build time (scripts/copy-maplibre-worker.mjs).
+maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+
+export function VoyageMap({ track, routes = [], fit = "track" }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes" }) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -19,7 +29,7 @@ export function VoyageMap({ track }: { track: TrackPoint[] }) {
       container: container.current,
       style: BASE_STYLE,
       center: coords.at(-1) ?? HOME,
-      zoom: coords.length ? 9 : 6,
+      zoom: coords.length ? 9 : 5,
     });
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
@@ -28,10 +38,36 @@ export function VoyageMap({ track }: { track: TrackPoint[] }) {
       map.addSource("seamarks", { type: "raster", tiles: [SEAMARKS], tileSize: 256, attribution: "© OpenSeaMap" });
       map.addLayer({ id: "seamarks", type: "raster", source: "seamarks", minzoom: 9 });
 
-      map.addSource("track", {
-        type: "geojson",
-        data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } },
-      });
+      // Planned routes underneath the track: active solid, alternatives dashed.
+      for (const r of [...routes].sort((a, b) => Number(a.active) - Number(b.active))) {
+        map.addSource(`route-${r.id}`, { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: r.coords } } });
+        map.addLayer({
+          id: `route-${r.id}`,
+          type: "line",
+          source: `route-${r.id}`,
+          layout: { "line-join": "round" },
+          paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.8 : 0.5, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
+        });
+        map.addSource(`harbours-${r.id}`, {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: r.harbours.map((h) => ({ type: "Feature", properties: { name: h.name }, geometry: { type: "Point", coordinates: [h.lon, h.lat] } })),
+          },
+        });
+        map.addLayer({
+          id: `harbours-${r.id}`,
+          type: "circle",
+          source: `harbours-${r.id}`,
+          paint: { "circle-radius": r.active ? 3.5 : 2.5, "circle-color": "#fff", "circle-stroke-color": r.color, "circle-stroke-width": 1.5 },
+        });
+        map.on("click", `harbours-${r.id}`, (e) => {
+          const f = e.features?.[0];
+          if (f) new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties?.name)).addTo(map);
+        });
+      }
+
+      map.addSource("track", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } });
       map.addLayer({
         id: "track",
         type: "line",
@@ -46,13 +82,20 @@ export function VoyageMap({ track }: { track: TrackPoint[] }) {
         el.className = "h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow";
         new maplibregl.Marker({ element: el }).setLngLat(last).addTo(map);
       }
-      if (coords.length > 1) {
-        const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
-        map.fitBounds(bounds, { padding: 60, maxZoom: 12, duration: 0 });
+      const fitCoords = fit === "routes" && routes.length ? routes.flatMap((r) => r.coords) : coords;
+      if (fitCoords.length > 1) {
+        const bounds = fitCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(fitCoords[0], fitCoords[0]));
+        map.fitBounds(bounds, { padding: 40, maxZoom: 12, duration: 0 });
       }
     });
     return () => map.remove();
-  }, [track]);
+  }, [track, routes, fit]);
 
-  return <div ref={container} className="absolute inset-0" />;
+  // MapLibre's CSS makes its container position:relative, so size it inside a positioned wrapper.
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" />
+    </div>
+  );
 }
+

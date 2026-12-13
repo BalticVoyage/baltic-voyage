@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { VoyageMap, type TrackPoint } from "@/components/VoyageMap";
+import { toMapRoute } from "@/lib/mapRoute";
+import { loadPlans } from "@/lib/planData";
 
 export default async function Home() {
   const { locale, t } = await getMessages();
@@ -13,13 +15,15 @@ export default async function Home() {
     lon: p.lon,
     kn: p.speed_kn,
   }));
+  const active = (await loadPlans(supabase)).find((p) => p.isActive);
+  const routes = active ? [toMapRoute(active)] : [];
   const last = track.at(-1);
 
   return (
     <main className="relative flex h-dvh flex-col">
       <Header t={t} locale={locale} active="map" />
       <div className="relative flex-1">
-        <VoyageMap track={track} />
+        <VoyageMap track={track} routes={routes} fit={track.length > 1 ? "track" : "routes"} />
         <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white/95 p-3 text-sm shadow">
           {error && <p className="text-red-700">{error.message}</p>}
           {last ? (

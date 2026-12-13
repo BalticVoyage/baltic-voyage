@@ -3,7 +3,7 @@ import type { Locale, Messages } from "@/lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { signOut } from "@/app/login/actions";
 
-export function Header({ t, locale, active }: { t: Messages; locale: Locale; active: "map" | "journal" }) {
+export function Header({ t, locale, active }: { t: Messages; locale: Locale; active: "map" | "journal" | "plan" }) {
   const tab = (href: string, label: string, on: boolean) => (
     <Link href={href} className={`rounded-md px-3 py-1.5 text-sm ${on ? "bg-white/20 font-medium" : "text-sky-100 hover:bg-white/10"}`}>
       {label}
@@ -14,6 +14,7 @@ export function Header({ t, locale, active }: { t: Messages; locale: Locale; act
       <nav className="flex gap-1">
         {tab("/", t.navMap, active === "map")}
         {tab("/journal", t.navJournal, active === "journal")}
+        {tab("/plan", t.navPlan, active === "plan")}
       </nav>
       <div className="flex items-center gap-2">
         <div className="rounded bg-white/90 p-0.5">
