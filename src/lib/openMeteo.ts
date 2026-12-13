@@ -111,10 +111,13 @@ export async function fetchWindGrid(bbox: { s: number; w: number; n: number; e: 
   const lats = Array.from({ length: ny }, (_, j) => bbox.n - ((bbox.n - bbox.s) * j) / (ny - 1));
   const lons = Array.from({ length: nx }, (_, i) => bbox.w + ((bbox.e - bbox.w) * i) / (nx - 1));
   const pts = lats.flatMap((lat) => lons.map((lon) => ({ lat, lon })));
-  const hour = (t: number) => new Date(Math.floor(t / 3600) * 3600 * 1000).toISOString().slice(0, 13) + ":00";
+  const hour = (t: number) => new Date(t * 1000).toISOString().slice(0, 13) + ":00";
+  // Whole UTC days, so every departure on the same days shares one cached request (same URL).
+  const dayStart = Math.floor(from / 86400) * 86400;
+  const dayEnd = Math.ceil((to + 3600) / 86400) * 86400 - 3600;
   const url =
     `https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=wind_speed_10m,wind_direction_10m&models=dmi_seamless` +
-    `&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&start_hour=${hour(from)}&end_hour=${hour(to + 3600)}`;
+    `&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&start_hour=${hour(dayStart)}&end_hour=${hour(dayEnd)}`;
   const list = asList<HourlyResp>(await getJson(url, 0, 3600));
   const times = list[0].hourly.time;
   const speed: number[] = [];

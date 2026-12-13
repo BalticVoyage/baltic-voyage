@@ -16,6 +16,8 @@ export type FullSettings = PlanSettings & {
   polarFactor: number;
   draftM: number;
   airDraftM: number;
+  /** Day trips around the boat that get a forecast. */
+  weatherReachDays: number;
 };
 
 export type Plan = { id: string; name: string; description: string | null; color: string; isActive: boolean; waypoints: Waypoint[] };
@@ -44,6 +46,7 @@ export const SETTINGS_COLUMNS: Record<keyof FullSettings, string> = {
   draftM: "draft_m",
   airDraftM: "air_draft_m",
   routeFactor: "route_factor",
+  weatherReachDays: "weather_reach_days",
 };
 
 export async function loadSettings(db: SupabaseClient): Promise<FullSettings | null> {
@@ -103,7 +106,7 @@ export type BoatPosition = {
 };
 
 /** Where the boat is along the plan, and which stages are within weather reach. */
-export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps: Waypoint[], s: PlanSettings): Promise<BoatPosition> {
+export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps: Waypoint[], s: FullSettings): Promise<BoatPosition> {
   const { data } = await db.rpc("track_points", { p_bucket_minutes: 30 });
   const track = (data ?? []).map((p: { recorded_at: string; lat: number; lon: number }) => ({ t: p.recorded_at, lat: p.lat, lon: p.lon }));
   const progress = progressAlongRoute(wps, track, s);

@@ -35,6 +35,7 @@ const GROUPS: { title: Record<Locale, string>; fields: Field[] }[] = [
       { key: "maxWaveM", type: "number", step: 0.1, unit: "m", label: { de: "Max. Welle", fr: "Vague max.", en: "Max. waves" } },
       { key: "maxUpwindWindKn", type: "number", step: 1, unit: "kn", label: { de: "Max. Wind beim Kreuzen", fr: "Vent max. au près", en: "Max. wind when beating" } },
       { key: "motorBelowKn", type: "number", step: 0.5, unit: "kn", label: { de: "Motoren unter", fr: "Moteur en dessous de", en: "Motor below" } },
+      { key: "weatherReachDays", type: "number", step: 1, unit: "×", label: { de: "Wetter für Tagesetappen ums Boot (1–10)", fr: "Météo pour étapes autour du bateau (1–10)", en: "Weather for day trips around the boat (1–10)" } },
     ],
   },
   {

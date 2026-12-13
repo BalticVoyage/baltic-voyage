@@ -29,3 +29,11 @@ describe("weatherReach", () => {
     expect(r.stages[0]).toBe(0);
   });
 });
+
+describe("weatherReach setting", () => {
+  it("follows the number of day trips from the plan settings", () => {
+    const r = weatherReach(stages, { maxStageNm: 35, weatherReachDays: 2 }, { lat: 55, lon: 12 }, 0);
+    expect(r.radiusNm).toBe(70);
+    expect(r.stages).toEqual([0, 1]);
+  });
+});

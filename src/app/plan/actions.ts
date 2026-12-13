@@ -14,6 +14,7 @@ export async function saveSettings(values: Partial<FullSettings>) {
   const supabase = await createClient();
   const { error } = await supabase.from("voyage_settings").update(row).eq("id", 1);
   revalidatePath("/plan");
+  revalidatePath("/weather");
   return error ? { error: error.message } : { ok: true };
 }
 

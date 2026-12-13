@@ -7,7 +7,6 @@ import { buildStages } from "@/lib/plan";
 import { windowsFor, type DayWindow, type StageWindows } from "@/lib/windows";
 import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
 import { mergeNotes, noteText } from "@/lib/legNotes";
-import { REACH_DAYS } from "@/lib/reach";
 
 const SHOW = 4;
 const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
@@ -75,7 +74,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
             </Link>
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            📍 {t.reachNote.replace("{nm}", String(radius)).replace("{days}", String(REACH_DAYS)).replace("{where}", where)}
+            📍 {t.reachNote.replace("{nm}", String(radius)).replace("{days}", String(reach.days)).replace("{where}", where)}
           </p>
         </div>
         {outOfReach !== null && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t.outOfReach.replace("{n}", String(outOfReach + 1))}</p>}
