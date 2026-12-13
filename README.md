@@ -120,3 +120,12 @@ and cached forecasts are served while they refresh.
 - At 20:00 boat time on sailing days the crew gets a phone alert that the day's log is ready.
 - Track points older than 3 days are thinned to one a minute per phone (`thin_positions`, run by the hourly job).
 - Family can see Plan and Weather but not change anything (database policies allow writes for crew only); the Log tab is crew only.
+
+## Costs (crew only, `/expenses`)
+
+- Enter an amount, a currency (EUR, DKK, SEK, PLN, NOK, CHF, GBP, USD) and a category. Date, place and note are optional; the place defaults to today's harbour from the log.
+- Each expense is turned into euros with that day's ECB rate (Frankfurter, saved once a day in `app_state.fx`) and keeps that rate. If the rates can't be reached, fixed approximate rates are used.
+- Budgets per category live in `expense_budgets` and can be changed on the page. The first numbers add up to the €20k estimate.
+- The daily pace leaves out boat, insurance and travel, and anything outside the trip dates. From the third day of the trip it projects the total.
+- `/expenses/export` gives a CSV that opens in Excel or Numbers.
+- Tables `expenses` and `expense_budgets` (migration 0014): only crew can read or write them. Family never sees the tab, and the page sends them back to the map.
