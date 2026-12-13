@@ -2,11 +2,12 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getMessages, type Locale, type Messages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
-import { loadPlans, loadSettings } from "@/lib/planData";
-import { buildStages, progressAlongRoute } from "@/lib/plan";
+import { loadBoatPosition, loadPlans, loadSettings } from "@/lib/planData";
+import { buildStages } from "@/lib/plan";
 import { windowsFor, type DayWindow, type StageWindows } from "@/lib/windows";
 import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
 import { mergeNotes, noteText } from "@/lib/legNotes";
+import { REACH_DAYS } from "@/lib/reach";
 
 const SHOW = 4;
 const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
@@ -21,7 +22,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   const { from: fromParam } = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const [settings, plans, trackRes] = await Promise.all([loadSettings(supabase), loadPlans(supabase), supabase.rpc("track_points", { p_bucket_minutes: 30 })]);
+  const [settings, plans] = await Promise.all([loadSettings(supabase), loadPlans(supabase)]);
   const plan = plans.find((p) => p.isActive) ?? plans[0];
   if (!settings || !plan) {
     return (
@@ -33,15 +34,26 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   }
 
   const stages = buildStages(plan.waypoints, settings);
-  const track = (trackRes.data ?? []).map((p: { recorded_at: string; lat: number; lon: number }) => ({ t: p.recorded_at, lat: p.lat, lon: p.lon }));
-  const made = progressAlongRoute(plan.waypoints, track, settings).nm;
-  const next = Math.max(0, stages.findIndex((s) => s.endNm > made + 0.5));
-  const requested = Number.parseInt(fromParam ?? "", 10);
-  const from = Number.isFinite(requested) ? Math.min(Math.max(0, requested - 1), stages.length - 1) : next;
-  const shown = stages.slice(from, from + SHOW);
+  const { track, next, reach } = await loadBoatPosition(supabase, stages, plan.waypoints, settings);
+  const last = track.at(-1);
+  const inReach = reach.stages;
+  const requested = Number.parseInt(fromParam ?? "", 10) - 1;
+  const outOfReach = Number.isFinite(requested) && !inReach.includes(requested) ? requested : null;
+  const target = Number.isFinite(requested) && outOfReach === null ? requested : next;
+  // Position in the reachable list: the requested/next stage, else the nearest reachable one.
+  let pos = inReach.findIndex((i) => i >= target);
+  if (pos < 0) pos = inReach.length - 1;
+  const shown = inReach.slice(Math.max(0, pos), Math.max(0, pos) + SHOW).map((i) => stages[i]);
+  const from = shown[0]?.index ?? 0;
+  const prevFrom = pos > 0 ? inReach[Math.max(0, pos - SHOW)] : null;
+  const nextFrom = pos + SHOW < inReach.length ? inReach[pos + SHOW] : null;
+  const radius = Math.round(reach.radiusNm);
+  const where = reach.centre.fromGps && last
+    ? t.reachGps.replace("{time}", new Date(last.t).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }))
+    : t.reachStart;
 
   let windows: Awaited<ReturnType<typeof windowsFor>> | null = null;
-  try {
+  if (shown.length) try {
     windows = await windowsFor(shown, plan.waypoints, settings);
   } catch (e) {
     console.error("weather windows failed", e, (e as { cause?: unknown })?.cause);
@@ -62,14 +74,18 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
               {t.limitsLink}
             </Link>
           </p>
+          <p className="mt-1 text-xs text-slate-500">
+            📍 {t.reachNote.replace("{nm}", String(radius)).replace("{days}", String(REACH_DAYS)).replace("{where}", where)}
+          </p>
         </div>
+        {outOfReach !== null && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{t.outOfReach.replace("{n}", String(outOfReach + 1))}</p>}
 
         <form className="flex items-center gap-2 text-sm" action="/weather">
           <label htmlFor="from" className="text-slate-600">
             {t.fromStage}
           </label>
           <select id="from" name="from" defaultValue={from + 1} className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1">
-            {stages.map((s) => (
+            {inReach.map((i) => stages[i]).map((s) => (
               <option key={s.index} value={s.index + 1}>
                 {s.index + 1}. {s.from.name} → {s.to.name}
               </option>
@@ -78,7 +94,9 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
           <button className="rounded-md bg-sky-800 px-3 py-1 text-white">{t.show}</button>
         </form>
 
-        {windows === null ? (
+        {shown.length === 0 ? (
+          <p className="rounded-xl bg-slate-100 p-4 text-slate-700">{t.noneInReach.replace("{nm}", String(radius))}</p>
+        ) : windows === null ? (
           <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
         ) : (
           windows.map((w) =>
@@ -93,15 +111,15 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
         )}
 
         <div className="flex justify-between text-sm">
-          {from > 0 ? (
-            <Link href={`/weather?from=${Math.max(1, from + 1 - SHOW)}`} className="text-sky-800 underline">
+          {prevFrom !== null ? (
+            <Link href={`/weather?from=${prevFrom + 1}`} className="text-sky-800 underline">
               ← {t.earlier}
             </Link>
           ) : (
             <span />
           )}
-          {from + SHOW < stages.length && (
-            <Link href={`/weather?from=${from + SHOW + 1}`} className="text-sky-800 underline">
+          {nextFrom !== null && (
+            <Link href={`/weather?from=${nextFrom + 1}`} className="text-sky-800 underline">
               {t.later} →
             </Link>
           )}

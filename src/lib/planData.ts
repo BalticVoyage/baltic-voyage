@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { PlanSettings, Waypoint } from "./plan";
+import { progressAlongRoute, type PlanSettings, type Stage, type Waypoint } from "./plan";
+import { weatherReach, type Reach } from "./reach";
 
 export type FullSettings = PlanSettings & {
   nightSailing: boolean;
@@ -89,4 +90,26 @@ export async function loadPlans(db: SupabaseClient): Promise<Plan[]> {
       }))
       .sort((a, b) => a.seq - b.seq),
   }));
+}
+
+export type BoatPosition = {
+  /** The whole track in 30-minute steps, oldest first. */
+  track: { t: string; lat: number; lon: number }[];
+  progressNm: number;
+  /** Index of the next stage to sail. */
+  next: number;
+  /** Stages close enough to the boat for a forecast. */
+  reach: Reach;
+};
+
+/** Where the boat is along the plan, and which stages are within weather reach. */
+export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps: Waypoint[], s: PlanSettings): Promise<BoatPosition> {
+  const { data } = await db.rpc("track_points", { p_bucket_minutes: 30 });
+  const track = (data ?? []).map((p: { recorded_at: string; lat: number; lon: number }) => ({ t: p.recorded_at, lat: p.lat, lon: p.lon }));
+  const progress = progressAlongRoute(wps, track, s);
+  const next = Math.max(0, stages.findIndex((st) => st.endNm > progress.nm + 0.5));
+  const last = track.at(-1) ?? null;
+  // On the route: limit by stage count too. Off the route (or never matched): by distance alone.
+  const reach = weatherReach(stages, s, last, !last || progress.offRouteNm !== null ? next : null);
+  return { track, progressNm: progress.nm, next, reach };
 }

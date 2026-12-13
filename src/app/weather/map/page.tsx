@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
-import { loadPlans, loadSettings } from "@/lib/planData";
+import { loadBoatPosition, loadPlans, loadSettings } from "@/lib/planData";
 import { buildStages } from "@/lib/plan";
 import { passageFor, type Passage } from "@/lib/windows";
 import { WindMap } from "@/components/WindMap";
@@ -18,8 +18,10 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
   const dep = Number.parseInt(sp.dep ?? "", 10);
   const stage = stages[idx];
 
+  // Stages far from the boat are never fetched (keeps Open-Meteo requests to the area around us).
+  const inReach = stage && settings && plan ? (await loadBoatPosition(supabase, stages, plan.waypoints, settings)).reach.stages.includes(idx) : false;
   let passage: Passage | null = null;
-  if (stage && settings && plan) {
+  if (stage && settings && plan && inReach) {
     try {
       passage = await passageFor(stage, plan.waypoints, settings, Number.isFinite(dep) ? dep : undefined);
     } catch (e) {
@@ -62,6 +64,8 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
               legend: t.windLegend,
             }}
           />
+        ) : !inReach ? (
+          <p className="rounded-xl bg-amber-50 p-4 text-amber-900">{t.mapOutOfReach}</p>
         ) : (
           <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
         )}
