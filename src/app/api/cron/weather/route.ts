@@ -5,6 +5,7 @@ import { buildStages } from "@/lib/plan";
 import { windowsFor } from "@/lib/windows";
 import { getState, setState } from "@/lib/cronState";
 import { sendForecastAlerts } from "@/lib/alerts";
+import { runLogJob } from "@/lib/logbook";
 
 export const maxDuration = 60;
 
@@ -31,8 +32,13 @@ export async function POST() {
     console.error("alerts failed", e);
     return { error: String(e) };
   });
+  // The automatic logbook: today, yesterday and any day with a track but no log yet.
+  const log = await runLogJob(db).catch((e) => {
+    console.error("log job failed", e);
+    return { error: String(e) };
+  });
   await db.from("forecast_cache").delete().lt("fetched_at", new Date((now - 2 * 86400) * 1000).toISOString());
-  await setState(db, "cron", { at: now, stages: inReach.length, failed, alerts });
-  return NextResponse.json({ ok: true, stages: inReach.length, failed, alerts });
+  await setState(db, "cron", { at: now, stages: inReach.length, failed, alerts, log });
+  return NextResponse.json({ ok: true, stages: inReach.length, failed, alerts, log });
 }
 

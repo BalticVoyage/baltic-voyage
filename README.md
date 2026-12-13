@@ -103,3 +103,18 @@ Linked from every departure time on the weather page. Shows the forecast wind on
 boat at its simulated position along the planned route (`simulate(..., { trace: true })`).
 Open-Meteo's free quota is counted per internet address; cloud servers share addresses, so a request is retried once
 and cached forecasts are served while they refresh.
+
+## Logbook (crew) and our days (family)
+
+- The hourly job (`/api/cron/weather`) also runs `runLogJob` (`src/lib/logbook.ts`): it rebuilds today and
+  yesterday (boat time, `src/lib/tz.ts`) from the track and fills in up to three older days that have a track
+  but no log yet. One row per day in `log_days`; the crew's taps in `log_events`.
+- `src/lib/logDay.ts` (pure, tested) splits the day into moving segments and calls each one water or land:
+  faster than 9 kn = vehicle or ferry; iPhone motion "walking"/"cycling" = land; slow and short without motion
+  data = probably a walk (marked unsure). Day kind: sailing, harbour, ashore or mixed; the crew can correct it.
+- Weather that was: Open-Meteo for the day at the middle of the track (historical forecast API after 80 days).
+- `/log` and `/log/<day>` (crew only): track, numbers, weather vs. plan, log lines (A = automatic, T = tapped),
+  quick buttons (engine on/off gives engine hours), notes (optionally crew only), "Write today's story".
+- `/journal` (everyone): one card per day, newest first, as Story (posts of that day) or Sea log (numbers, wind,
+  log lines). Posts carry the day they belong to (`posts.day`).
+- At 20:00 boat time on sailing days the crew gets a phone alert that the day's log is ready.

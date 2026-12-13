@@ -36,7 +36,7 @@ async function readExif(file: File): Promise<{ takenAt: string | null; lat: numb
   }
 }
 
-export function Composer({ labels }: { labels: Labels }) {
+export function Composer({ labels, day }: { labels: Labels; day?: string }) {
   const router = useRouter();
   const [body, setBody] = useState("");
   const [crewOnly, setCrewOnly] = useState(false);
@@ -79,9 +79,9 @@ export function Composer({ labels }: { labels: Labels }) {
         media.push({ kind: "photo", path, previewPath, width: preview?.width ?? null, height: preview?.height ?? null, ...exif });
       }
       setProgress(labels.publish + "…");
-      const res = await createPost({ id, body, visibility: crewOnly ? "crew" : "all", media });
+      const res = await createPost({ id, body, visibility: crewOnly ? "crew" : "all", media, day });
       if (res.error) throw new Error(res.error);
-      router.push("/journal");
+      router.push(day ? `/journal#d-${day}` : "/journal");
       router.refresh();
     } catch (e) {
       setError(`${labels.error}: ${e instanceof Error ? e.message : String(e)}`);

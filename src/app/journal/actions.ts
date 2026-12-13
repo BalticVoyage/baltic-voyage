@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { translateToAll } from "@/lib/translate";
+import { localDate, tzFor } from "@/lib/tz";
 
 export type NewMedia = {
   kind: "photo" | "video";
@@ -19,7 +20,7 @@ const point = (lat: number | null | undefined, lon: number | null | undefined) =
   lat != null && lon != null ? `SRID=4326;POINT(${lon} ${lat})` : null;
 
 /** Create a logbook post. Files are already uploaded to media/<postId>/ by the browser. */
-export async function createPost(input: { id: string; body: string; visibility: "all" | "crew"; media: NewMedia[] }) {
+export async function createPost(input: { id: string; body: string; visibility: "all" | "crew"; media: NewMedia[]; day?: string }) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { error: "not logged in" };
@@ -32,8 +33,17 @@ export async function createPost(input: { id: string; body: string; visibility: 
     geom = point(data?.[0]?.lat, data?.[0]?.lon);
   }
 
+  // The day of the voyage it belongs to: the one it was written for, else today at the boat.
+  let day = input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : null;
+  if (!day) {
+    const { data } = await supabase.rpc("latest_position");
+    const p = data?.[0];
+    day = localDate(Date.now() / 1000, p ? tzFor(p.lat, p.lon) : "Europe/Copenhagen");
+  }
+
   const { error } = await supabase.from("posts").insert({
     id: input.id,
+    day,
     author_id: auth.user.id,
     body: input.body.trim(),
     visibility: input.visibility,

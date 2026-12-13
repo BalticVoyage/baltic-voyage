@@ -35,7 +35,7 @@ async function live(url: string, attempt = 0): Promise<unknown> {
  * Open-Meteo through the forecast store in Supabase: a saved answer younger than `maxAgeS` is used
  * as it is; otherwise ask Open-Meteo and save the answer; if that fails, fall back to an older one.
  */
-async function getJson(url: string, maxAgeS = FRESH_S): Promise<Fetched<unknown>> {
+export async function getJson(url: string, maxAgeS = FRESH_S): Promise<Fetched<unknown>> {
   const db = createAdminClient();
   if (process.env.OPEN_METEO_FAKE === "1" && process.env.NODE_ENV !== "production") return { body: await live(url), fetchedAt: Date.now() / 1000 };
   const { data: saved } = await db.from("forecast_cache").select("body, fetched_at").eq("key", url).maybeSingle();
