@@ -118,3 +118,5 @@ and cached forecasts are served while they refresh.
 - `/journal` (everyone): one card per day, newest first, as Story (posts of that day) or Sea log (numbers, wind,
   log lines). Posts carry the day they belong to (`posts.day`).
 - At 20:00 boat time on sailing days the crew gets a phone alert that the day's log is ready.
+- Track points older than 3 days are thinned to one a minute per phone (`thin_positions`, run by the hourly job).
+- Family can see Plan and Weather but not change anything (database policies allow writes for crew only); the Log tab is crew only.

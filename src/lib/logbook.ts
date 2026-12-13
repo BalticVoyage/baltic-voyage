@@ -185,7 +185,19 @@ export async function runLogJob(db: SupabaseClient) {
       await setState(db, "log_push", { day: today.day });
     }
   }
-  return { built: built.filter(Boolean).map((b) => `${b!.day}:${b!.kind}`), pushed };
+  // Points older than 3 days: one a minute is plenty for the log and the map, and keeps the database small.
+  let thinned = 0;
+  try {
+    const mark = await getState<{ until: string }>(db, "thinned_until");
+    const to = new Date(Date.now() - 3 * 86400 * 1000).toISOString();
+    const { data, error } = await db.rpc("thin_positions", { p_from: mark?.until ?? "1970-01-01T00:00:00Z", p_to: to });
+    if (error) throw new Error(error.message);
+    thinned = (data as number) ?? 0;
+    await setState(db, "thinned_until", { until: to });
+  } catch (e) {
+    console.error("thinning failed", e);
+  }
+  return { built: built.filter(Boolean).map((b) => `${b!.day}:${b!.kind}`), pushed, thinned };
 }
 
 export { clockAt };

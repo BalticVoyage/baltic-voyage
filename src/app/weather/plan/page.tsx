@@ -52,7 +52,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <div className="rounded-xl bg-sky-900 p-4 text-white">
           <h1 className="text-2xl font-semibold">{t.planTitle}</h1>
           <p className="mt-1 text-sm text-sky-100">{t.planIntro.replace("{n}", String(ctx?.dates.length ?? 0))}</p>
-          <p className="mt-1 text-sm text-sky-100">{t.pickHint}</p>
+          {ctx?.isCrew && <p className="mt-1 text-sm text-sky-100">{t.pickHint}</p>}
           <div className="mt-3 grid grid-cols-3 gap-1.5">
             {PLAN_OPTIONS.map((o) => (
               <Link
@@ -188,7 +188,7 @@ function DayItem({ d, t, locale, ctx, opt, fixes }: { d: PlanDay; t: Messages; l
       ) : (
         body
       )}
-      <DayChoice d={d} t={t} ctx={ctx} opt={opt} fixes={fixes} />
+      {ctx.isCrew && <DayChoice d={d} t={t} ctx={ctx} opt={opt} fixes={fixes} />}
     </li>
   );
 }

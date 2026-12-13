@@ -17,8 +17,8 @@ export async function Header({ t, locale, active }: { t: Messages; locale: Local
         {tab("/", t.navMap, active === "map")}
         {tab("/journal", t.navJournal, active === "journal")}
         {crew && tab("/log", t.navLog, active === "log")}
-        {crew && tab("/plan", t.navPlan, active === "plan")}
-        {crew && tab("/weather", t.navWeather, active === "weather")}
+        {tab("/plan", t.navPlan, active === "plan")}
+        {tab("/weather", t.navWeather, active === "weather")}
       </nav>
       <div className="ml-auto flex items-center gap-2">
         <div className="rounded bg-white/90 p-0.5">
