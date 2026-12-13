@@ -38,3 +38,13 @@ keys are set as environment variables in Netlify and Supabase.
 
 `src/lib/track.ts` flags fixes with poor accuracy or impossible jumps (> 25 kn between fixes) — GPS jamming and spoofing
 are common in the Gulf of Finland and near Kaliningrad. Flagged points are stored but hidden from the map.
+
+## Weather windows (`/weather`)
+
+For the next stages of the active plan, the app sails each stage through the Open-Meteo forecast
+(wind: DMI HARMONIE → DWD ICON → ECMWF; waves: Open-Meteo marine) using the boat polars
+(`src/lib/polar.ts` × polar factor), and motors when sailing speed drops below the motor threshold.
+Each departure time is judged against the family limits in `voyage_settings`
+(wind, gusts, waves, beating wind, hours per day, arrival before sunset) and the best departure per day is shown.
+Logic: `src/lib/weather.ts` (pure, tested), data: `src/lib/openMeteo.ts`, glue: `src/lib/windows.ts`.
+Forecasts are cached for 30 minutes.
