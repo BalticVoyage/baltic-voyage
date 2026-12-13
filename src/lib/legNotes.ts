@@ -8,6 +8,12 @@ export function noteText(n: LegNote, t: Messages): string {
   switch (n.kind) {
     case "canal":
       return t.noteCanal;
+    case "canal_osm":
+      return t.noteCanalOsm;
+    case "lake_osm":
+      return t.noteLakeOsm;
+    case "coast_osm":
+      return t.noteCoastOsm;
     case "no_water":
       return t.noteNoWater;
     case "no_connection":

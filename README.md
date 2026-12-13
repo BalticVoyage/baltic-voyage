@@ -61,5 +61,9 @@ See `route_report.md` for the latest run.
     pip install numpy scipy scikit-image tifffile
     python3 supabase/seed/route_auto.py   # writes routes.sql + route_report.md; depth tiles cached in .bathy-cache/
 
+Legs the depth grid cannot do (canals, rivers, lakes, some coastal approaches) are then traced by
+`route_inland.py` on OpenStreetMap water (lake/river polygons, canal centre lines, coastline), read from the
+Overture Maps open data on S3 (`pip install pyarrow shapely pillow`). These carry a note: no depth data there.
+
 Then run `routes.sql` in the Supabase SQL editor (it replaces both seeded plans).
 **Not for navigation**: small rocks, buoyed channels, bridges, wind farms and restricted areas are not in the data.

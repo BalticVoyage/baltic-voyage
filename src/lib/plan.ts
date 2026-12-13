@@ -22,6 +22,9 @@ export type Waypoint = {
 
 export type LegNote =
   | { kind: "canal" }
+  | { kind: "canal_osm" } // canal or river traced on OpenStreetMap
+  | { kind: "lake_osm" } // lake traced on OpenStreetMap shorelines, no depths
+  | { kind: "coast_osm" } // harbour approach traced on the OpenStreetMap coastline
   | { kind: "no_water"; near: [number, number] } // harbour/leg outside sea depth data: lake, river, canal
   | { kind: "no_connection" }
   | { kind: "shallow"; depth: number }

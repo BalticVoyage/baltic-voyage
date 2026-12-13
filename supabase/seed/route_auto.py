@@ -240,6 +240,19 @@ def main():
             except Exception as e:  # network or data trouble: keep the straight line and say so
                 inner, source, note = [], "manual", {"kind": "error", "msg": str(e)[:120]}
             notes = note if isinstance(note, list) else ([note] if note else [])
+            if source == "manual" and notes and notes[0]["kind"] in ("canal", "no_water", "no_connection"):
+                # canals, rivers, lakes: trace them on OpenStreetMap water instead
+                try:
+                    from route_inland import route_inland
+
+                    res = route_inland(a, b, mode)
+                except Exception as e:
+                    print("  inland routing failed:", e, flush=True)
+                    res = None
+                if res:
+                    inner, source, notes = res
+                else:
+                    print("  inland:", getattr(route_inland, "why", "?"), flush=True)
             if source == "manual":  # keep the hand-placed bends of the old line, with their own modes
                 out.extend(p[:5] + ("manual", None) for p in pts[ia + 1 : ib])
                 inner = []
