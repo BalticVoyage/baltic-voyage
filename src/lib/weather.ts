@@ -62,7 +62,12 @@ export type Reason =
 
 export type Verdict = "go" | "caution" | "nogo" | "unknown";
 
+/** Where the boat is during a simulated passage (one point per step, at its middle). */
+export type TracePoint = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean };
+
 export type Run = {
+  /** Only when simulate() is asked for it (map view). */
+  trace?: TracePoint[];
   departure: number; // unix
   arrival: number; // unix
   hours: number;
@@ -183,6 +188,7 @@ export function simulate(
   let v = 0;
   const sail = { upwind: 0, reach: 0, downwind: 0 };
   let beyond = false;
+  const trace: TracePoint[] | undefined = opts.trace ? [] : undefined;
   for (const s of steps) {
     let k = 0;
     for (let i = 1; i < samples.length; i++) if (Math.abs(samples[i].along - s.along) < Math.abs(samples[k].along - s.along)) k = i;
@@ -217,6 +223,7 @@ export function simulate(
       v += Math.cos(wx.dir * R) * s.nm;
     }
     const h = s.nm / kn;
+    trace?.push({ t: t + (h * 3600) / 2, lat: s.lat, lon: s.lon, kn, tws: wx.wind, twa, gust: wx.gust, motoring });
     if (motoring) motorH += h;
     t += h * 3600;
   }
@@ -238,6 +245,7 @@ export function simulate(
     verdict: "go",
     nogo: [],
     caution: [],
+    trace,
   };
   if (beyond) {
     run.verdict = "unknown";
@@ -250,7 +258,7 @@ export function simulate(
 
 const NEAR = 0.85; // within 15 % of a limit counts as "watch out"
 
-export type JudgeOpts = { overnight: boolean; nominalHours: number };
+export type JudgeOpts = { overnight: boolean; nominalHours: number; trace?: boolean };
 
 function judge(run: Run, lim: Limits, day: DayInfo | undefined, opts: JudgeOpts) {
   const check = (k: "wind" | "gust" | "wave" | "upwind", v: number | null, max: number) => {

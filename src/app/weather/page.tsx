@@ -133,7 +133,7 @@ function StageCard({ w, t, locale }: { w: StageWindows; t: Messages; locale: Loc
       </div>
       <ul className="divide-y divide-slate-100">
         {w.days.map((d) => (
-          <DayRow key={d.day.date} d={d} from={w.fromOffset} to={w.toOffset} t={t} locale={locale} />
+          <DayRow key={d.day.date} d={d} from={w.fromOffset} to={w.toOffset} t={t} locale={locale} stage={s.index + 1} />
         ))}
       </ul>
     </section>
@@ -173,7 +173,7 @@ function windText(r: Run, t: Messages, locale: Locale) {
   return `${compass(r.avgDir, locale)} ${r.avgWind.toFixed(0)} (${r.maxGust.toFixed(0)}) kn · ${t[r.pointOfSail]}${r.maxWave != null ? ` · ${r.maxWave.toFixed(1)} m` : ""}`;
 }
 
-function DayRow({ d, from, to, t, locale }: { d: DayWindow; from: number; to: number; t: Messages; locale: Locale }) {
+function DayRow({ d, from, to, t, locale, stage }: { d: DayWindow; from: number; to: number; t: Messages; locale: Locale; stage: number }) {
   const date = new Date(`${d.day.date}T12:00:00Z`);
   const label = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" }).format(date);
   const b = d.best;
@@ -242,7 +242,10 @@ function DayRow({ d, from, to, t, locale }: { d: DayWindow; from: number; to: nu
                     {r.verdict !== "unknown" && (
                       <>
                         {" "}· {r.hours.toFixed(1)} {t.hours}
-                        {r.motorHours > 0.2 && ` · ⚙️ ${r.motorHours.toFixed(1)}`} · <span className="font-normal text-slate-500">{windText(r, t, locale)}</span>
+                        {r.motorHours > 0.2 && ` · ⚙️ ${r.motorHours.toFixed(1)}`} · <span className="font-normal text-slate-500">{windText(r, t, locale)}</span>{" "}
+                        <Link href={`/weather/map?stage=${stage}&dep=${r.departure}`} className="font-normal whitespace-nowrap text-sky-800 underline">
+                          🗺️ {t.showOnMap}
+                        </Link>
                       </>
                     )}
                   </li>

@@ -9,16 +9,18 @@ const REVALIDATE = 1800; // forecasts update a few times a day; 30 min cache kee
 type Loc = { lat: number; lon: number };
 const coords = (pts: Loc[]) => `latitude=${pts.map((p) => p.lat.toFixed(3)).join(",")}&longitude=${pts.map((p) => p.lon.toFixed(3)).join(",")}`;
 
-async function getJson(url: string, attempt = 0): Promise<unknown> {
+async function getJson(url: string, attempt = 0, revalidate = REVALIDATE): Promise<unknown> {
   try {
-    const res = await fetch(url, { next: { revalidate: REVALIDATE }, signal: AbortSignal.timeout(6000) });
-    if (res.status === 429) throw Object.assign(new Error("Open-Meteo rate limit"), { final: true });
+    const res = await fetch(url, { next: { revalidate }, signal: AbortSignal.timeout(6000) });
+    // 429: the free quota is counted per internet address, and cloud servers share addresses with others.
+    // A retry often leaves from another address. Once a forecast is cached, Next.js keeps serving it while it refreshes.
+    if (res.status === 429) throw new Error("Open-Meteo rate limit");
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
     return await res.json();
   } catch (e) {
-    if (attempt >= 1 || (e as { final?: boolean }).final) throw e; // no point retrying a rate limit
+    if (attempt >= 1) throw e;
     await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
-    return getJson(url, attempt + 1); // one retry: mobile networks and cold starts drop the odd request
+    return getJson(url, attempt + 1, revalidate); // one retry: mobile networks, cold starts and shared quotas drop the odd request
   }
 }
 const asList = <T,>(x: unknown): T[] => (Array.isArray(x) ? x : [x]) as T[];
@@ -92,4 +94,36 @@ export async function fetchHarbourDays(pts: Loc[]): Promise<HarbourDays[]> {
       rainMm: r.daily.precipitation_sum[i],
     })),
   }));
+}
+
+/** Wind on a regular grid for the map (flattened [time][row][col]; rows north→south). */
+export type WindGrid = { lats: number[]; lons: number[]; times: number[]; speed: number[]; dir: number[] };
+
+const GRID_MAX_POINTS = 56; // each point counts against the free quota; cached for an hour
+
+export async function fetchWindGrid(bbox: { s: number; w: number; n: number; e: number }, from: number, to: number): Promise<WindGrid> {
+  const k = Math.cos((((bbox.s + bbox.n) / 2) * Math.PI) / 180);
+  const hKm = (bbox.n - bbox.s) * 111;
+  const wKm = (bbox.e - bbox.w) * 111 * k;
+  let nx = Math.max(3, Math.round(Math.sqrt((GRID_MAX_POINTS * wKm) / hKm)));
+  const ny = Math.max(3, Math.floor(GRID_MAX_POINTS / nx));
+  nx = Math.min(nx, Math.floor(GRID_MAX_POINTS / ny));
+  const lats = Array.from({ length: ny }, (_, j) => bbox.n - ((bbox.n - bbox.s) * j) / (ny - 1));
+  const lons = Array.from({ length: nx }, (_, i) => bbox.w + ((bbox.e - bbox.w) * i) / (nx - 1));
+  const pts = lats.flatMap((lat) => lons.map((lon) => ({ lat, lon })));
+  const hour = (t: number) => new Date(Math.floor(t / 3600) * 3600 * 1000).toISOString().slice(0, 13) + ":00";
+  const url =
+    `https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=wind_speed_10m,wind_direction_10m&models=dmi_seamless` +
+    `&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&start_hour=${hour(from)}&end_hour=${hour(to + 3600)}`;
+  const list = asList<HourlyResp>(await getJson(url, 0, 3600));
+  const times = list[0].hourly.time;
+  const speed: number[] = [];
+  const dir: number[] = [];
+  times.forEach((_, ti) => {
+    for (const r of list) {
+      speed.push(Math.round((r.hourly.wind_speed_10m[ti] ?? 0) * 10) / 10);
+      dir.push(r.hourly.wind_direction_10m[ti] ?? 0);
+    }
+  });
+  return { lats, lons, times, speed, dir };
 }

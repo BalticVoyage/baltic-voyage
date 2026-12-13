@@ -67,3 +67,11 @@ Overture Maps open data on S3 (`pip install pyarrow shapely pillow`). These carr
 
 Then run `routes.sql` in the Supabase SQL editor (it replaces both seeded plans).
 **Not for navigation**: small rocks, buoyed channels, bridges, wind farms and restricted areas are not in the data.
+
+## Wind map (`/weather/map?stage=N&dep=<unix>`)
+
+Linked from every departure time on the weather page. Shows the forecast wind on a coarse grid around the stage
+(≤ 56 Open-Meteo points, cached for an hour) as colour shading plus animated particles, with a time slider, and the
+boat at its simulated position along the planned route (`simulate(..., { trace: true })`).
+Open-Meteo's free quota is counted per internet address; cloud servers share addresses, so a request is retried once
+and cached forecasts are served while they refresh.

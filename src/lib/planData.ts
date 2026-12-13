@@ -53,32 +53,40 @@ export async function loadSettings(db: SupabaseClient): Promise<FullSettings | n
   return out as FullSettings;
 }
 
+const WAYPOINT_COLS = "id, plan_id, seq, name, lat, lon, kind, mode, stay_nights, target_date, notes, source, leg_note";
+const PAGE = 1000; // the API returns at most 1000 rows per request; routed plans have more waypoints than that
+
 export async function loadPlans(db: SupabaseClient): Promise<Plan[]> {
-  const { data } = await db
-    .from("route_plans")
-    .select("id, name, description, color, is_active, sort, waypoints(id, seq, name, lat, lon, kind, mode, stay_nights, target_date, notes, source, leg_note)")
-    .order("sort");
-  return (data ?? []).map((p) => ({
+  const { data: plans } = await db.from("route_plans").select("id, name, description, color, is_active, sort").order("sort");
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db.from("waypoints").select(WAYPOINT_COLS).order("plan_id").order("seq").range(from, from + PAGE - 1);
+    if (error || !data) break;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return (plans ?? []).map((p) => ({
     id: p.id,
     name: p.name,
     description: p.description,
     color: p.color,
     isActive: p.is_active,
-    waypoints: [...p.waypoints]
-      .sort((a, b) => a.seq - b.seq)
+    waypoints: rows
+      .filter((w) => w.plan_id === p.id)
       .map((w) => ({
-        id: w.id,
-        seq: w.seq,
-        name: w.name,
-        lat: w.lat,
-        lon: w.lon,
-        kind: w.kind,
-        mode: w.mode,
-        stayNights: w.stay_nights,
-        targetDate: w.target_date,
-        notes: w.notes,
-        source: w.source,
-        legNote: w.leg_note,
-      })),
+        id: w.id as string,
+        seq: w.seq as number,
+        name: w.name as string,
+        lat: w.lat as number,
+        lon: w.lon as number,
+        kind: w.kind as Waypoint["kind"],
+        mode: w.mode as Waypoint["mode"],
+        stayNights: w.stay_nights as number,
+        targetDate: w.target_date as string | null,
+        notes: w.notes as string | null,
+        source: w.source as Waypoint["source"],
+        legNote: w.leg_note as Waypoint["legNote"],
+      }))
+      .sort((a, b) => a.seq - b.seq),
   }));
 }
