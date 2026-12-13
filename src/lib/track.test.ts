@@ -10,6 +10,7 @@ const fix = (minutes: number, lat: number, lon: number, extra: Partial<Fix> = {}
   courseDeg: null,
   accuracyM: 5,
   battery: null,
+  motion: null,
   ...extra,
 });
 
@@ -25,11 +26,11 @@ describe("parseFeature", () => {
       {
         type: "Feature",
         geometry: { type: "Point", coordinates: [12.42, 55.63] },
-        properties: { timestamp: "2026-06-20T08:00:00Z", speed: 2.5, course: 10, horizontal_accuracy: 5, device_id: "moritz" },
+        properties: { timestamp: "2026-06-20T08:00:00Z", speed: 2.5, course: 10, horizontal_accuracy: 5, device_id: "moritz", motion: ["driving", "stationary", "<b>"] },
       },
       "fallback",
     );
-    expect(f).toMatchObject({ deviceId: "moritz", lat: 55.63, lon: 12.42, speedKn: 4.9, courseDeg: 10 });
+    expect(f).toMatchObject({ deviceId: "moritz", lat: 55.63, lon: 12.42, speedKn: 4.9, courseDeg: 10, motion: ["driving", "stationary"] });
   });
 
   it("treats -1 speed as unknown and rejects garbage", () => {

@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
       course_deg: f.courseDeg,
       accuracy_m: f.accuracyM,
       battery: f.battery,
+      motion: f.motion,
       flagged: f.flagged,
       flag_reason: f.flagReason,
     }));

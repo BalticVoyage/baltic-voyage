@@ -2,8 +2,10 @@ import Link from "next/link";
 import type { Locale, Messages } from "@/lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { signOut } from "@/app/login/actions";
+import { isCrewUser } from "@/lib/crew";
 
-export function Header({ t, locale, active }: { t: Messages; locale: Locale; active: "map" | "journal" | "plan" | "weather" }) {
+export async function Header({ t, locale, active }: { t: Messages; locale: Locale; active: "map" | "journal" | "plan" | "weather" }) {
+  const crew = await isCrewUser();
   const tab = (href: string, label: string, on: boolean) => (
     <Link href={href} className={`shrink-0 rounded-md px-2.5 py-1.5 text-sm ${on ? "bg-white/20 font-medium" : "text-sky-100 hover:bg-white/10"}`}>
       {label}
@@ -14,8 +16,8 @@ export function Header({ t, locale, active }: { t: Messages; locale: Locale; act
       <nav className="order-2 flex w-full gap-1 sm:order-none sm:w-auto">
         {tab("/", t.navMap, active === "map")}
         {tab("/journal", t.navJournal, active === "journal")}
-        {tab("/plan", t.navPlan, active === "plan")}
-        {tab("/weather", t.navWeather, active === "weather")}
+        {crew && tab("/plan", t.navPlan, active === "plan")}
+        {crew && tab("/weather", t.navWeather, active === "weather")}
       </nav>
       <div className="ml-auto flex items-center gap-2">
         <div className="rounded bg-white/90 p-0.5">

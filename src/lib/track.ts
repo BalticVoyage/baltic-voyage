@@ -24,7 +24,11 @@ export type Fix = {
   courseDeg: number | null;
   accuracyM: number | null;
   battery: number | null;
+  /** iPhone motion states, e.g. ["driving", "stationary"]; null when not sent. */
+  motion: string[] | null;
 };
+
+export const MOTION_STATES = ["walking", "running", "cycling", "driving", "automotive", "stationary"];
 
 export type CheckedFix = Fix & { flagged: boolean; flagReason: string | null };
 
@@ -69,6 +73,7 @@ export function parseFeature(f: unknown, fallbackDevice: string): Fix | null {
     courseDeg: num(p.course),
     accuracyM: num(p.horizontal_accuracy),
     battery: num(p.battery_level),
+    motion: Array.isArray(p.motion) ? p.motion.filter((m): m is string => typeof m === "string" && MOTION_STATES.includes(m)) : null,
   };
 }
 
