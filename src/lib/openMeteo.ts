@@ -12,10 +12,11 @@ const coords = (pts: Loc[]) => `latitude=${pts.map((p) => p.lat.toFixed(3)).join
 async function getJson(url: string, attempt = 0): Promise<unknown> {
   try {
     const res = await fetch(url, { next: { revalidate: REVALIDATE }, signal: AbortSignal.timeout(6000) });
+    if (res.status === 429) throw Object.assign(new Error("Open-Meteo rate limit"), { final: true });
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
     return await res.json();
   } catch (e) {
-    if (attempt >= 1) throw e;
+    if (attempt >= 1 || (e as { final?: boolean }).final) throw e; // no point retrying a rate limit
     await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     return getJson(url, attempt + 1); // one retry: mobile networks and cold starts drop the odd request
   }

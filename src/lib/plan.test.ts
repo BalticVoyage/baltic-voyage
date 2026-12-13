@@ -84,3 +84,24 @@ describe("summarise", () => {
     expect(s.status).toBe("behind");
   });
 });
+
+describe("routed legs", () => {
+  const mk = (name: string, lat: number, extra: Partial<Waypoint> = {}): Waypoint => ({ ...wp(name, lat, 12), ...extra });
+  it("uses the small auto factor on routed legs and the route factor on hand-drawn ones, and collects notes", () => {
+    const s = { ...S, routeFactor: 1.5 };
+    const pts = [
+      mk("A", 55),
+      mk("t", 55 + 5 / 60, { kind: "turn", source: "auto" }),
+      mk("B", 55 + 10 / 60, { source: "auto", legNote: [{ kind: "narrow", spots: [{ at: [55.1, 12], m: 180 }] }] }),
+      mk("C", 55 + 20 / 60, { source: "manual", legNote: [{ kind: "canal" }] }),
+    ];
+    const [ab, bc] = buildStages(pts, s);
+    expect(ab.nm).toBeCloseTo(10 * 1.05, 1);
+    expect(ab.notes.map((x) => x.kind)).toEqual(["narrow"]);
+    expect(ab.manual).toBe(false);
+    expect(bc.nm).toBeCloseTo(15, 1);
+    expect(bc.manual).toBe(true);
+    // progress uses the same distances
+    expect(progressAlongRoute(pts, [{ lat: 55 + 10 / 60, lon: 12 }], s).nm).toBeCloseTo(10.5, 1);
+  });
+});

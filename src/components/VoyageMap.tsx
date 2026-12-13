@@ -9,6 +9,10 @@ export type MapRoute = {
   active: boolean;
   coords: [number, number][];
   harbours: { name: string; lon: number; lat: number }[];
+  /** Straight-line legs the router could not do (canals, lakes…): drawn dotted orange on the active route. */
+  unrouted?: [number, number][][];
+  /** Spots to check on the chart (narrow passages, unrouted legs), with a popup text. */
+  warnings?: { lat: number; lon: number; text: string }[];
 };
 
 // Free, key-less base map + OpenSeaMap seamarks (buoys, lights, harbours).
@@ -48,6 +52,38 @@ export function VoyageMap({ track, routes = [], fit = "track" }: { track: TrackP
           layout: { "line-join": "round" },
           paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.8 : 0.5, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
         });
+        if (r.unrouted?.length) {
+          map.addSource(`unrouted-${r.id}`, {
+            type: "geojson",
+            data: { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: r.unrouted } },
+          });
+          map.addLayer({
+            id: `unrouted-${r.id}`,
+            type: "line",
+            source: `unrouted-${r.id}`,
+            layout: { "line-cap": "round" },
+            paint: { "line-color": "#f59e0b", "line-width": 4, "line-dasharray": [0.5, 1.5] },
+          });
+        }
+        if (r.warnings?.length) {
+          map.addSource(`warnings-${r.id}`, {
+            type: "geojson",
+            data: {
+              type: "FeatureCollection",
+              features: r.warnings.map((w) => ({ type: "Feature", properties: { text: w.text }, geometry: { type: "Point", coordinates: [w.lon, w.lat] } })),
+            },
+          });
+          map.addLayer({
+            id: `warnings-${r.id}`,
+            type: "circle",
+            source: `warnings-${r.id}`,
+            paint: { "circle-radius": 5, "circle-color": "#f59e0b", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+          });
+          map.on("click", `warnings-${r.id}`, (e) => {
+            const f = e.features?.[0];
+            if (f) new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setText(String(f.properties?.text)).addTo(map);
+          });
+        }
         map.addSource(`harbours-${r.id}`, {
           type: "geojson",
           data: {

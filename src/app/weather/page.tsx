@@ -6,6 +6,7 @@ import { loadPlans, loadSettings } from "@/lib/planData";
 import { buildStages, progressAlongRoute } from "@/lib/plan";
 import { windowsFor, type DayWindow, type StageWindows } from "@/lib/windows";
 import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
+import { mergeNotes, noteText } from "@/lib/legNotes";
 
 const SHOW = 4;
 const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
@@ -124,6 +125,11 @@ function StageCard({ w, t, locale }: { w: StageWindows; t: Messages; locale: Loc
           {!w.hasWaves && ` · ${t.noWaveData}`}
         </p>
         {w.overnight && <p className="mt-1 text-xs text-indigo-700">🌙 {t.overnightNote}</p>}
+        {mergeNotes(s.notes).map((n) => noteText(n, t)).map((n) => (
+          <p key={n} className="mt-1 text-xs text-orange-800">
+            ⚠️ {n}
+          </p>
+        ))}
       </div>
       <ul className="divide-y divide-slate-100">
         {w.days.map((d) => (

@@ -48,3 +48,18 @@ Each departure time is judged against the family limits in `voyage_settings`
 (wind, gusts, waves, beating wind, hours per day, arrival before sunset) and the best departure per day is shown.
 Logic: `src/lib/weather.ts` (pure, tested), data: `src/lib/openMeteo.ts`, glue: `src/lib/windows.ts`.
 Forecasts are cached for 30 minutes.
+
+## Routes around land and shallows (`supabase/seed/route_auto.py`)
+
+The stops of both plans live in `supabase/seed/gen_routes.py`. `route_auto.py` routes every sailing leg on the
+EMODnet Bathymetry depth grid (~115 m cells): least-cost path through water of at least 3 m (2 m with a warning),
+staying ~500 m off shallows where there is room and outside Russian waters off Kaliningrad, then simplified to turn
+points. Legs it cannot route stay straight lines with a note (`waypoints.leg_note`): canals, rivers and lakes
+(no sea depth data), passages narrower than the grid, long detours, harbours far from usable water.
+See `route_report.md` for the latest run.
+
+    pip install numpy scipy scikit-image tifffile
+    python3 supabase/seed/route_auto.py   # writes routes.sql + route_report.md; depth tiles cached in .bathy-cache/
+
+Then run `routes.sql` in the Supabase SQL editor (it replaces both seeded plans).
+**Not for navigation**: small rocks, buoyed channels, bridges, wind farms and restricted areas are not in the data.

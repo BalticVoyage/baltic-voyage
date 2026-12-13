@@ -13,11 +13,13 @@ type Row = {
   status: "ok" | "long" | "too_long";
   stayNights: number;
   done: boolean;
+  notes: string[];
+  manual: boolean;
 };
 
 const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
 
-export function StageList({ stages, isCrew, labels }: { stages: Row[]; isCrew: boolean; labels: { longDay: string; overMax: string; hours: string; stayNights: string } }) {
+export function StageList({ stages, isCrew, labels }: { stages: Row[]; isCrew: boolean; labels: { longDay: string; overMax: string; hours: string; stayNights: string; notRouted: string } }) {
   return (
     <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm">
       {stages.map((s) => (
@@ -37,7 +39,15 @@ export function StageList({ stages, isCrew, labels }: { stages: Row[]; isCrew: b
                   {s.status === "too_long" ? labels.overMax : labels.longDay}
                 </span>
               )}
+              {s.manual && <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-orange-800">✋ {labels.notRouted}</span>}
             </p>
+            {s.notes.length > 0 && (
+              <ul className="mt-0.5 space-y-0.5 text-xs text-orange-800">
+                {s.notes.map((n) => (
+                  <li key={n}>⚠️ {n}</li>
+                ))}
+              </ul>
+            )}
           </div>
           {isCrew ? <StayStepper id={s.toId} value={s.stayNights} label={labels.stayNights} /> : s.stayNights > 0 && <span className="text-xs text-slate-500">+{s.stayNights} 🌙</span>}
         </li>

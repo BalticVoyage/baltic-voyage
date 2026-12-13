@@ -4,6 +4,7 @@ import { getMessages, type Messages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { VoyageMap } from "@/components/VoyageMap";
 import { toMapRoute } from "@/lib/mapRoute";
+import { mergeNotes, noteText, warningSpots } from "@/lib/legNotes";
 import { loadPlans, loadSettings } from "@/lib/planData";
 import { buildStages, progressAlongRoute, summarise, type PlanSummary } from "@/lib/plan";
 import { StageList } from "@/components/plan/StageList";
@@ -40,7 +41,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     return { plan: p, stages, progress, summary: summarise(stages, p.waypoints, settings, progress.nm, now) };
   });
   const selected = computed.find((c) => c.plan.id === planParam) ?? computed.find((c) => c.plan.isActive) ?? computed[0];
-  const routes = computed.map((c) => toMapRoute(c.plan, c === selected));
+  const routes = computed.map((c) => toMapRoute(c.plan, c === selected, c === selected ? warningSpots(c.plan.waypoints, t) : []));
   const daysToStart = Math.ceil((Date.parse(`${settings.startDate}T00:00:00Z`) - now.getTime()) / 86_400_000);
 
   return (
@@ -72,7 +73,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <div className="relative h-[45vh] overflow-hidden rounded-xl shadow-sm">
           <VoyageMap track={track} routes={routes} fit="routes" />
         </div>
-        <p className="text-xs text-slate-500">{t.routeNote}</p>
+        <p className="text-xs text-slate-500">{t.routedNote}</p>
         {selected.plan.description && <p className="text-sm text-slate-700">{selected.plan.description}</p>}
         {isCrew && !selected.plan.isActive && <MakeActiveButton planId={selected.plan.id} label={t.makeActive} />}
 
@@ -92,9 +93,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               status: st.status,
               stayNights: st.to.stayNights,
               done: st.endNm <= selected.summary.progressNm + 1,
+              notes: mergeNotes(st.notes).map((n) => noteText(n, t)),
+              manual: st.manual,
             }))}
             isCrew={isCrew}
-            labels={{ longDay: t.longDay, overMax: t.overMax, hours: t.hours, stayNights: t.stayNights }}
+            labels={{ longDay: t.longDay, overMax: t.overMax, hours: t.hours, stayNights: t.stayNights, notRouted: t.notRouted }}
           />
         </section>
 

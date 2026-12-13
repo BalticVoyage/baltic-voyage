@@ -14,7 +14,26 @@ export type Waypoint = {
   stayNights: number;
   targetDate: string | null;
   notes: string | null;
+  /** auto = turn point placed by the router on the depth grid; manual = by hand (straight line) */
+  source?: "manual" | "auto";
+  /** What to watch on the leg INTO this waypoint (set by the router). */
+  legNote?: LegNote[] | null;
 };
+
+export type LegNote =
+  | { kind: "canal" }
+  | { kind: "no_water"; near: [number, number] } // harbour/leg outside sea depth data: lake, river, canal
+  | { kind: "no_connection" }
+  | { kind: "shallow"; depth: number }
+  | { kind: "narrow"; spots: { at: [number, number]; m: number }[] }
+  | { kind: "detour"; routed: number; straight: number }
+  | { kind: "approach"; m: number }
+  | { kind: "error"; msg: string };
+
+/** Routed legs follow the water already; a small factor covers steering and harbour approaches. */
+export const AUTO_ROUTE_FACTOR = 1.05;
+/** Distance factor for the leg into `w`. */
+export const legFactor = (w: Pick<Waypoint, "source">, routeFactor: number) => (w.source === "auto" ? AUTO_ROUTE_FACTOR : routeFactor);
 
 export type PlanSettings = {
   startDate: string; // YYYY-MM-DD
@@ -40,6 +59,9 @@ export type Stage = {
   endNm: number;
   /** 'ok' | 'long' (over the normal day or the stage limit) | 'too_long' (over the hard maximum: split the day or sail overnight) */
   status: "ok" | "long" | "too_long";
+  /** Router warnings for the legs of this stage; `manual` when part of it could not be routed. */
+  notes: LegNote[];
+  manual: boolean;
 };
 
 const speedFor = (mode: Mode, s: PlanSettings) => (mode === "canal" ? s.canalSpeedKn : mode === "motor" ? s.motorSpeedKn : s.sailSpeedKn);
@@ -52,20 +74,26 @@ export function buildStages(wps: Waypoint[], s: PlanSettings): Stage[] {
   let nm = 0;
   let hours = 0;
   let cum = 0;
+  let notes: LegNote[] = [];
+  let manual = false;
   const byMode: Record<Mode, number> = { sail: 0, motor: 0, canal: 0 };
   for (let i = 1; i < pts.length; i++) {
-    const leg = haversineNm(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon) * s.routeFactor;
+    const leg = haversineNm(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon) * legFactor(pts[i], s.routeFactor);
     nm += leg;
     hours += leg / speedFor(pts[i].mode, s);
     byMode[pts[i].mode] += leg;
+    if (pts[i].legNote) notes = notes.concat(pts[i].legNote!);
+    if (pts[i].source === "manual" && pts[i].legNote?.length) manual = true;
     if (pts[i].kind === "harbour" || i === pts.length - 1) {
       const mode = (Object.entries(byMode).sort((a, b) => b[1] - a[1])[0][0] as Mode) ?? "sail";
       const status = hours > s.hardMaxHoursPerDay ? "too_long" : hours > s.maxHoursPerDay || nm > s.maxStageNm ? "long" : "ok";
-      stages.push({ index: stages.length, from, to: pts[i], nm, hours, mode, startNm: cum, endNm: cum + nm, status });
+      stages.push({ index: stages.length, from, to: pts[i], nm, hours, mode, startNm: cum, endNm: cum + nm, status, notes, manual });
       cum += nm;
       from = pts[i];
       nm = 0;
       hours = 0;
+      notes = [];
+      manual = false;
       byMode.sail = byMode.motor = byMode.canal = 0;
     }
   }
@@ -93,7 +121,7 @@ function projectOnSegment(a: LatLon, b: LatLon, p: LatLon): { t: number; distNm:
 export function progressAlongRoute(wps: Waypoint[], track: LatLon[], s: Pick<PlanSettings, "routeFactor">, maxOffRouteNm = 20): { nm: number; offRouteNm: number | null } {
   const pts = [...wps].sort((a, b) => a.seq - b.seq);
   if (pts.length < 2 || track.length === 0) return { nm: 0, offRouteNm: null };
-  const segLen = pts.slice(1).map((p, i) => haversineNm(pts[i].lat, pts[i].lon, p.lat, p.lon));
+  const segLen = pts.slice(1).map((p, i) => haversineNm(pts[i].lat, pts[i].lon, p.lat, p.lon) * legFactor(p, s.routeFactor));
   const segStart: number[] = [];
   segLen.reduce((acc, l, i) => ((segStart[i] = acc), acc + l), 0);
 
@@ -102,7 +130,10 @@ export function progressAlongRoute(wps: Waypoint[], track: LatLon[], s: Pick<Pla
   let off: number | null = null;
   for (const p of track) {
     let best: { seg: number; t: number; d: number } | null = null;
-    for (let i = Math.max(0, seg - 1); i <= Math.min(segLen.length - 1, seg + 12); i++) {
+    // Look from a few nm back to 40 nm ahead along the route (routed legs have many short segments).
+    let i0 = seg;
+    while (i0 > 0 && segStart[seg] - segStart[i0 - 1] < 3) i0--;
+    for (let i = i0; i < segLen.length && segStart[i] - segStart[seg] <= 40; i++) {
       const { t, distNm } = projectOnSegment(pts[i], pts[i + 1], p);
       if (!best || distNm < best.d - 0.01) best = { seg: i, t, d: distNm };
     }
@@ -112,7 +143,7 @@ export function progressAlongRoute(wps: Waypoint[], track: LatLon[], s: Pick<Pla
       off = best.d;
     }
   }
-  return { nm: along * s.routeFactor, offRouteNm: off };
+  return { nm: along, offRouteNm: off };
 }
 
 const DAY = 86_400_000;

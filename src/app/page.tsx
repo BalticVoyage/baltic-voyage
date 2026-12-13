@@ -3,6 +3,7 @@ import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { VoyageMap, type TrackPoint } from "@/components/VoyageMap";
 import { toMapRoute } from "@/lib/mapRoute";
+import { warningSpots } from "@/lib/legNotes";
 import { loadPlans } from "@/lib/planData";
 
 export default async function Home() {
@@ -16,7 +17,7 @@ export default async function Home() {
     kn: p.speed_kn,
   }));
   const active = (await loadPlans(supabase)).find((p) => p.isActive);
-  const routes = active ? [toMapRoute(active)] : [];
+  const routes = active ? [toMapRoute(active, true, warningSpots(active.waypoints, t))] : [];
   const last = track.at(-1);
 
   return (

@@ -2,7 +2,7 @@
 // Pure functions (no fetching) so they can be unit-tested; see openMeteo.ts for the data.
 import { haversineNm } from "./track";
 import { speedTowards } from "./polar";
-import type { Mode, Waypoint } from "./plan";
+import { legFactor, type Mode, type Waypoint } from "./plan";
 
 /** Forecast along a stage: one series per sample point, all on the same hourly time axis (unix seconds, UTC). */
 export type PointSeries = {
@@ -101,7 +101,7 @@ export function stageSteps(pts: Waypoint[], routeFactor: number, maxStepNm = 2):
     const course = bearing(a.lat, a.lon, b.lat, b.lon);
     for (let j = 0; j < n; j++) {
       const f = (j + 0.5) / n;
-      const nm = (legNm / n) * routeFactor;
+      const nm = (legNm / n) * legFactor(b, routeFactor);
       steps.push({ lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, nm, course, mode: b.mode, along: along + nm / 2 });
       along += nm;
     }
@@ -110,7 +110,7 @@ export function stageSteps(pts: Waypoint[], routeFactor: number, maxStepNm = 2):
 }
 
 /** Points to fetch the forecast for: start, end and every `spacingNm` in between (at most `max`). */
-export function samplePoints(steps: Step[], spacingNm = 8, max = 12): { lat: number; lon: number; along: number }[] {
+export function samplePoints(steps: Step[], spacingNm = 12, max = 8): { lat: number; lon: number; along: number }[] {
   if (steps.length === 0) return [];
   const total = steps[steps.length - 1].along + steps[steps.length - 1].nm / 2;
   const n = Math.min(max, Math.max(2, Math.round(total / spacingNm) + 1));

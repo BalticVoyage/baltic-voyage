@@ -56,7 +56,7 @@ export async function loadSettings(db: SupabaseClient): Promise<FullSettings | n
 export async function loadPlans(db: SupabaseClient): Promise<Plan[]> {
   const { data } = await db
     .from("route_plans")
-    .select("id, name, description, color, is_active, sort, waypoints(id, seq, name, lat, lon, kind, mode, stay_nights, target_date, notes)")
+    .select("id, name, description, color, is_active, sort, waypoints(id, seq, name, lat, lon, kind, mode, stay_nights, target_date, notes, source, leg_note)")
     .order("sort");
   return (data ?? []).map((p) => ({
     id: p.id,
@@ -77,6 +77,8 @@ export async function loadPlans(db: SupabaseClient): Promise<Plan[]> {
         stayNights: w.stay_nights,
         targetDate: w.target_date,
         notes: w.notes,
+        source: w.source,
+        legNote: w.leg_note,
       })),
   }));
 }
