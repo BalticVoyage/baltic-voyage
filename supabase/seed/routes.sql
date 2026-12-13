@@ -1,6 +1,6 @@
 -- Rough starting routes (straight lines between stops; refine or replace with GPX later).
 -- Safe to re-run: deletes and recreates the two seeded plans.
-delete from public.route_plans where name in ('A: Baltics & Poland', 'B: Sweden & Bornholm');
+delete from public.route_plans where name in ('A: Baltics & Poland', 'B: Gotland, Sweden & Bornholm', 'B: Sweden & Bornholm');
 with p as (insert into public.route_plans (name, description, color, is_active, sort) values ('A: Baltics & Poland', 'Return via west Estonia, Latvia, Lithuania, past Kaliningrad (one overnight leg), Poland and Germany.', '#dc2626', true, 0) returning id)
 insert into public.waypoints (plan_id, seq, name, lat, lon, kind, mode) select p.id, v.seq, v.name, v.lat, v.lon, v.kind, v.mode from p, (values
   (0, 'Brøndby Havn', 55.643, 12.427, 'harbour', 'sail'),
@@ -92,7 +92,7 @@ insert into public.waypoints (plan_id, seq, name, lat, lon, kind, mode) select p
   (86, 'Rødvig', 55.254, 12.375, 'harbour', 'sail'),
   (87, 'Brøndby Havn', 55.643, 12.427, 'harbour', 'sail')
 ) as v (seq, name, lat, lon, kind, mode);
-with p as (insert into public.route_plans (name, description, color, is_active, sort) values ('B: Sweden & Bornholm', 'Return via Finland, Åland, the Swedish east coast, Bornholm, Poland and Germany. Day sails.', '#2563eb', false, 1) returning id)
+with p as (insert into public.route_plans (name, description, color, is_active, sort) values ('B: Gotland, Sweden & Bornholm', 'Return via west Estonia and Latvia, across to Gotland (one overnight leg Ventspils–Fårösund), Öland, the Swedish south-east coast, Bornholm and Skåne.', '#2563eb', false, 1) returning id)
 insert into public.waypoints (plan_id, seq, name, lat, lon, kind, mode) select p.id, v.seq, v.name, v.lat, v.lon, v.kind, v.mode from p, (values
   (0, 'Brøndby Havn', 55.643, 12.427, 'harbour', 'sail'),
   (1, 'Drogden', 55.53, 12.7, 'turn', 'sail'),
@@ -153,36 +153,38 @@ insert into public.waypoints (plan_id, seq, name, lat, lon, kind, mode) select p
   (56, 'Helsinki', 60.16, 24.96, 'harbour', 'sail'),
   (57, 'Tallinn', 59.445, 24.75, 'harbour', 'sail'),
   (58, 'Lohusalu', 59.41, 24.2, 'harbour', 'sail'),
-  (59, 'Hanko', 59.822, 22.97, 'harbour', 'sail'),
-  (60, 'Kasnäs', 59.92, 22.41, 'harbour', 'sail'),
-  (61, 'Utö (FI)', 59.78, 21.37, 'harbour', 'sail'),
-  (62, 'Kökar', 59.92, 20.91, 'harbour', 'sail'),
-  (63, 'Degerby', 60.03, 20.38, 'harbour', 'sail'),
-  (64, 'Mariehamn', 60.093, 19.935, 'harbour', 'sail'),
-  (65, 'Arholma', 59.85, 19.1, 'harbour', 'sail'),
-  (66, 'Furusund', 59.66, 18.92, 'harbour', 'sail'),
-  (67, 'Sandhamn', 59.29, 18.91, 'harbour', 'sail'),
-  (68, 'Utö (SE)', 58.96, 18.32, 'harbour', 'sail'),
-  (69, 'Nynäshamn', 58.9, 17.95, 'harbour', 'sail'),
-  (70, 'Oxelösund', 58.67, 17.1, 'harbour', 'sail'),
-  (71, 'Arkösund', 58.49, 16.94, 'harbour', 'sail'),
-  (72, 'Fyrudden', 58.19, 16.84, 'harbour', 'sail'),
-  (73, 'Västervik', 57.76, 16.65, 'harbour', 'sail'),
-  (74, 'Figeholm', 57.37, 16.56, 'harbour', 'sail'),
-  (75, 'Påskallavik', 57.17, 16.46, 'harbour', 'sail'),
-  (76, 'Kalmar', 56.66, 16.37, 'harbour', 'sail'),
-  (77, 'Kristianopel', 56.25, 16.05, 'harbour', 'sail'),
-  (78, 'Utklippan', 55.955, 15.705, 'harbour', 'sail'),
-  (79, 'Christiansø', 55.32, 15.19, 'harbour', 'sail'),
-  (80, 'Rønne', 55.1, 14.69, 'harbour', 'sail'),
-  (81, 'Kołobrzeg', 54.18, 15.555, 'harbour', 'sail'),
-  (82, 'Dziwnów', 54.03, 14.77, 'harbour', 'sail'),
-  (83, 'Świnoujście', 53.91, 14.28, 'harbour', 'sail'),
-  (84, 'Freest', 54.13, 13.72, 'harbour', 'sail'),
-  (85, 'Greifswalder Bodden N', 54.24, 13.4, 'turn', 'sail'),
-  (86, 'Stralsund', 54.315, 13.1, 'harbour', 'sail'),
-  (87, 'Barhöft', 54.43, 13.03, 'harbour', 'sail'),
-  (88, 'Klintholm', 54.95, 12.47, 'harbour', 'sail'),
-  (89, 'Rødvig', 55.254, 12.375, 'harbour', 'sail'),
-  (90, 'Brøndby Havn', 55.643, 12.427, 'harbour', 'sail')
+  (59, 'Dirhami', 59.21, 23.5, 'harbour', 'sail'),
+  (60, 'Vormsi', 59.1, 23.3, 'turn', 'sail'),
+  (61, 'Haapsalu', 58.95, 23.53, 'harbour', 'sail'),
+  (62, 'Kuivastu', 58.57, 23.39, 'harbour', 'sail'),
+  (63, 'Väinameri S', 58.33, 23.15, 'turn', 'sail'),
+  (64, 'Kuressaare', 58.24, 22.49, 'harbour', 'sail'),
+  (65, 'Mõntu', 57.955, 22.142, 'harbour', 'sail'),
+  (66, 'Ventspils', 57.396, 21.54, 'harbour', 'sail'),
+  (67, 'Fårösund', 57.865, 19.055, 'harbour', 'sail'),
+  (68, 'Fårösund W', 57.915, 18.95, 'turn', 'motor'),
+  (69, 'Lickershamn', 57.826, 18.515, 'harbour', 'sail'),
+  (70, 'Visby', 57.64, 18.285, 'harbour', 'sail'),
+  (71, 'Klintehamn', 57.388, 18.185, 'harbour', 'sail'),
+  (72, 'Byxelkrok (Öland)', 57.329, 17.004, 'harbour', 'sail'),
+  (73, 'Borgholm', 56.879, 16.651, 'harbour', 'sail'),
+  (74, 'Kalmar', 56.661, 16.366, 'harbour', 'sail'),
+  (75, 'Kristianopel', 56.254, 16.046, 'harbour', 'sail'),
+  (76, 'Karlskrona approach', 56.12, 15.8, 'turn', 'sail'),
+  (77, 'Karlskrona', 56.161, 15.587, 'harbour', 'sail'),
+  (78, 'Blekinge S', 56.08, 15.35, 'turn', 'sail'),
+  (79, 'Karlshamn', 56.165, 14.866, 'harbour', 'sail'),
+  (80, 'Hanöbukten', 56.0, 14.8, 'turn', 'sail'),
+  (81, 'Åhus', 55.93, 14.32, 'harbour', 'sail'),
+  (82, 'Simrishamn', 55.557, 14.358, 'harbour', 'sail'),
+  (83, 'Allinge (Bornholm)', 55.279, 14.801, 'harbour', 'sail'),
+  (84, 'Hammeren', 55.29, 14.74, 'turn', 'sail'),
+  (85, 'Rønne', 55.1, 14.69, 'harbour', 'sail'),
+  (86, 'Ystad', 55.425, 13.825, 'harbour', 'sail'),
+  (87, 'Gislövs läge', 55.354, 13.23, 'harbour', 'sail'),
+  (88, 'Falsterbokanalen S', 55.392, 12.938, 'turn', 'sail'),
+  (89, 'Falsterbokanalen N', 55.43, 12.93, 'turn', 'canal'),
+  (90, 'Dragør', 55.594, 12.672, 'harbour', 'sail'),
+  (91, 'Amager S', 55.55, 12.62, 'turn', 'sail'),
+  (92, 'Brøndby Havn', 55.643, 12.427, 'harbour', 'sail')
 ) as v (seq, name, lat, lon, kind, mode);

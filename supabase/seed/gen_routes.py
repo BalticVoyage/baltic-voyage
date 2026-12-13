@@ -98,52 +98,57 @@ return_a = [
     ("Brøndby Havn", 55.643, 12.427, H, S),
 ]
 
-# B: back via Finland/Åland, Swedish east coast, Bornholm, Poland, Germany. Day sails only.
+# B: same as A through west Estonia to Latvia, then across to Gotland (one overnight leg),
+# Öland and the Swedish south-east coast to Bornholm, and home via Skåne and the Falsterbo canal.
 return_b = [
     ("Lohusalu", 59.410, 24.200, H, S),
-    ("Hanko", 59.822, 22.970, H, S),
-    ("Kasnäs", 59.920, 22.410, H, S),
-    ("Utö (FI)", 59.780, 21.370, H, S),
-    ("Kökar", 59.920, 20.910, H, S),
-    ("Degerby", 60.030, 20.380, H, S),
-    ("Mariehamn", 60.093, 19.935, H, S),
-    ("Arholma", 59.850, 19.100, H, S),
-    ("Furusund", 59.660, 18.920, H, S),
-    ("Sandhamn", 59.290, 18.910, H, S),
-    ("Utö (SE)", 58.960, 18.320, H, S),
-    ("Nynäshamn", 58.900, 17.950, H, S),
-    ("Oxelösund", 58.670, 17.100, H, S),
-    ("Arkösund", 58.490, 16.940, H, S),
-    ("Fyrudden", 58.190, 16.840, H, S),
-    ("Västervik", 57.760, 16.650, H, S),
-    ("Figeholm", 57.370, 16.560, H, S),
-    ("Påskallavik", 57.170, 16.460, H, S),
-    ("Kalmar", 56.660, 16.370, H, S),
-    ("Kristianopel", 56.250, 16.050, H, S),
-    ("Utklippan", 55.955, 15.705, H, S),
-    ("Christiansø", 55.320, 15.190, H, S),
+    ("Dirhami", 59.210, 23.500, H, S),
+    ("Vormsi", 59.100, 23.300, T, S),
+    ("Haapsalu", 58.950, 23.530, H, S),
+    ("Kuivastu", 58.570, 23.390, H, S),
+    ("Väinameri S", 58.330, 23.150, T, S),
+    ("Kuressaare", 58.240, 22.490, H, S),
+    ("Mõntu", 57.955, 22.142, H, S),
+    ("Ventspils", 57.396, 21.540, H, S),
+    ("Fårösund", 57.865, 19.055, H, S),
+    ("Fårösund W", 57.915, 18.950, T, M),
+    ("Lickershamn", 57.826, 18.515, H, S),
+    ("Visby", 57.640, 18.285, H, S),
+    ("Klintehamn", 57.388, 18.185, H, S),
+    ("Byxelkrok (Öland)", 57.329, 17.004, H, S),
+    ("Borgholm", 56.879, 16.651, H, S),
+    ("Kalmar", 56.661, 16.366, H, S),
+    ("Kristianopel", 56.254, 16.046, H, S),
+    ("Karlskrona approach", 56.120, 15.800, T, S),
+    ("Karlskrona", 56.161, 15.587, H, S),
+    ("Blekinge S", 56.080, 15.350, T, S),
+    ("Karlshamn", 56.165, 14.866, H, S),
+    ("Hanöbukten", 56.000, 14.800, T, S),
+    ("Åhus", 55.930, 14.320, H, S),
+    ("Simrishamn", 55.557, 14.358, H, S),
+    ("Allinge (Bornholm)", 55.279, 14.801, H, S),
+    ("Hammeren", 55.290, 14.740, T, S),
     ("Rønne", 55.100, 14.690, H, S),
-    ("Kołobrzeg", 54.180, 15.555, H, S),
-    ("Dziwnów", 54.030, 14.770, H, S),
-    ("Świnoujście", 53.910, 14.280, H, S),
-    ("Freest", 54.130, 13.720, H, S),
-    ("Greifswalder Bodden N", 54.240, 13.400, T, S),
-    ("Stralsund", 54.315, 13.100, H, S),
-    ("Barhöft", 54.430, 13.030, H, S),
-    ("Klintholm", 54.950, 12.470, H, S),
-    ("Rødvig", 55.254, 12.375, H, S),
+    ("Ystad", 55.425, 13.825, H, S),
+    ("Gislövs läge", 55.354, 13.230, H, S),
+    ("Falsterbokanalen S", 55.392, 12.938, T, S),
+    ("Falsterbokanalen N", 55.430, 12.930, T, C),
+    ("Dragør", 55.594, 12.672, H, S),
+    ("Amager S", 55.550, 12.620, T, S),
     ("Brøndby Havn", 55.643, 12.427, H, S),
 ]
 
+OLD_NAMES = ['B: Sweden & Bornholm']  # earlier seed names, removed on re-run
+
 plans = [
     ("A: Baltics & Poland", "Return via west Estonia, Latvia, Lithuania, past Kaliningrad (one overnight leg), Poland and Germany.", "#dc2626", True, outbound + return_a),
-    ("B: Sweden & Bornholm", "Return via Finland, Åland, the Swedish east coast, Bornholm, Poland and Germany. Day sails.", "#2563eb", False, outbound + return_b),
+    ("B: Gotland, Sweden & Bornholm", "Return via west Estonia and Latvia, across to Gotland (one overnight leg Ventspils–Fårösund), Öland, the Swedish south-east coast, Bornholm and Skåne.", "#2563eb", False, outbound + return_b),
 ]
 
 q = lambda s: "'" + s.replace("'", "''") + "'"
 out = ["-- Rough starting routes (straight lines between stops; refine or replace with GPX later).",
        "-- Safe to re-run: deletes and recreates the two seeded plans.",
-       "delete from public.route_plans where name in (" + ", ".join(q(p[0]) for p in plans) + ");"]
+       "delete from public.route_plans where name in (" + ", ".join(q(n) for n in [p[0] for p in plans] + OLD_NAMES) + ");"]
 for sort, (name, desc, color, active, pts) in enumerate(plans):
     out.append(f"with p as (insert into public.route_plans (name, description, color, is_active, sort) values ({q(name)}, {q(desc)}, {q(color)}, {str(active).lower()}, {sort}) returning id)")
     out.append("insert into public.waypoints (plan_id, seq, name, lat, lon, kind, mode) select p.id, v.seq, v.name, v.lat, v.lon, v.kind, v.mode from p, (values")
