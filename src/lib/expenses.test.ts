@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAmount, summarise, toCsv, type Expense } from "./expenses";
+import { parseAmount, summarise, toCsv, toDate, type Expense } from "./expenses";
 
 const e = (day: string, category: Expense["category"], eur: number): Expense => ({ id: day + category + eur, day, amount: eur, currency: "EUR", rate: 1, eur, category, note: "", place: null });
 
@@ -16,6 +16,19 @@ describe("expenses", () => {
   });
   it("gives no pace before the trip has really started", () => {
     expect(summarise([e("2027-05-01", "boat", 100)], {}, "2027-06-15", "2027-09-30", "2027-05-02")).toMatchObject({ daysSoFar: 0, perDay: null, projected: null, spent: 100 });
+  });
+  it("compares spending so far with the budget so far", () => {
+    // 108 days; food 1080 and harbour 2160 are daily (30 a day together), travel 600 is one-off.
+    const budgets = { food: 1080, harbour: 2160, travel: 600 };
+    const list = [e("2027-06-01", "food", 100), e("2027-06-15", "harbour", 40), e("2027-06-16", "travel", 800), e("2027-06-17", "food", 25), e("2027-06-20", "food", 999)];
+    const s = toDate(list, budgets, "2027-06-15", "2027-09-30", "2027-06-17")!;
+    expect(s.series.map((p) => p.day)).toEqual(["2027-06-14", "2027-06-15", "2027-06-16", "2027-06-17"]);
+    expect(s.series.map((p) => p.spent)).toEqual([100, 140, 940, 965]);
+    expect(s.series.map((p) => p.planned)).toEqual([0, 30, 660, 690]); // travel counts as planned only up to its 600
+    expect(s).toMatchObject({ spent: 965, planned: 690 });
+    expect(s.byCategory.food).toEqual({ spent: 125, planned: 30 });
+    expect(s.byCategory.travel).toEqual({ spent: 800, planned: 600 });
+    expect(toDate(list, budgets, "2027-06-15", "2027-09-30", "2027-06-01")).toBeNull();
   });
   it("reads amounts typed the European or the English way", () => {
     expect(["12,50", "12.50", "1.234,5", "1,234.50", "1 234", "0", "abc", "-3"].map(parseAmount)).toEqual([12.5, 12.5, 1234.5, 1234.5, 1234, null, null, null]);

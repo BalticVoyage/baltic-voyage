@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
-import { CATEGORIES, summarise, type Category, type Expense } from "@/lib/expenses";
+import { CATEGORIES, ONE_OFF, summarise, toDate, type Category, type Expense } from "@/lib/expenses";
+import { RunningChart } from "@/components/expenses/RunningChart";
 import { CURRENCIES, ratesPerEuro } from "@/lib/fx";
 import { loadSettings } from "@/lib/planData";
 import { boatToday } from "@/lib/logbook";
@@ -12,7 +13,7 @@ import { deleteExpense, saveBudgets } from "./actions";
 
 const CAT_KEY: Record<Category, `cat_${Category}`> = Object.fromEntries(CATEGORIES.map((c) => [c, `cat_${c}`])) as Record<Category, `cat_${Category}`>;
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ cat?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ cat?: string; on?: string }> }) {
   const sp = await searchParams;
   const cat = CATEGORIES.includes(sp.cat as Category) ? (sp.cat as Category) : null;
   const { locale, t } = await getMessages();
@@ -29,7 +30,11 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const todayDay = today?.day ?? new Date().toISOString().slice(0, 10);
   const start = (settings?.startDate as string) ?? "2027-06-15";
   const end = (settings?.endDate as string) ?? "2027-09-30";
-  const s = summarise(list, budgets, start, end, todayDay);
+  // "on" looks back at an earlier day (or ahead, to try it out before the trip).
+  const asOf = sp.on && /^\d{4}-\d{2}-\d{2}$/.test(sp.on) ? sp.on : todayDay;
+  const s = summarise(list, budgets, start, end, asOf);
+  const sofar = toDate(list, budgets, start, end, asOf);
+  const diff = sofar ? sofar.spent - sofar.planned : 0;
   const { data: log } = await db.from("log_days").select("from_name, to_name").eq("day", todayDay).maybeSingle();
   const eur = (x: number, digits = 0) => x.toLocaleString(locale, { style: "currency", currency: "EUR", maximumFractionDigits: digits, minimumFractionDigits: digits });
   const shown = cat ? list.filter((e) => e.category === cat) : list;
@@ -56,6 +61,35 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               ? t.paceLine.replace("{day}", eur(s.perDay)).replace("{total}", eur(s.projected)).replace("{n}", String(s.daysSoFar))
               : t.paceBefore.replace("{n}", String(list.length))}
           </p>
+        </section>
+
+        <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm" aria-labelledby="sofar">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 id="sofar" className="font-semibold text-slate-900">
+              {sofar ? t.soFarTitle.replace("{n}", String(s.daysSoFar)).replace("{total}", String(s.tripDays)) : t.soFarBefore}
+            </h2>
+            <form className="flex items-center gap-1 text-xs text-slate-600">
+              {cat && <input type="hidden" name="cat" value={cat} />}
+              <label htmlFor="on">{t.asOfWord}</label>
+              <input id="on" type="date" name="on" defaultValue={asOf} className="min-h-9 rounded-md border border-slate-300 px-1" />
+              <button className="min-h-9 rounded-md bg-slate-100 px-2 font-semibold text-sky-900">{t.showWord}</button>
+            </form>
+          </div>
+          {sofar ? (
+            <>
+              <p className="text-sm text-slate-700">
+                <span className="text-xl font-bold text-slate-900">{eur(sofar.spent)}</span> {t.spentVsPlanned.replace("{b}", eur(sofar.planned))}
+              </p>
+              <p className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${diff > 0 ? "bg-orange-50 text-orange-900" : "bg-green-50 text-green-900"}`}>
+                <span aria-hidden>{diff > 0 ? "▲" : "▼"}</span>
+                {(diff > 0 ? t.overSoFar : t.underSoFar).replace("{x}", eur(Math.abs(diff)))}
+              </p>
+              <RunningChart series={sofar.series} locale={locale} labels={{ spent: t.spentWord, planned: t.budgetSoFar, before: t.beforeTrip, table: t.showTable, day: t.dateWord }} />
+              <p className="text-xs text-slate-600">{t.soFarHow}</p>
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">{t.soFarLater.replace("{date}", new Date(`${start}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" }))}</p>
+          )}
         </section>
 
         <ExpenseForm
@@ -95,9 +129,18 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                       {eur(c.eur)} <span className="text-slate-500">/ {eur(c.budget)}</span>
                     </span>
                   </span>
-                  <span className="mt-1 block h-2 overflow-hidden rounded-full bg-slate-100">
+                  <span className="relative mt-1 block h-2 rounded-full bg-slate-100">
                     <span className="block h-full rounded-full" style={{ width: `${pct(c.eur, c.budget)}%`, background: c.eur > c.budget ? "#dd4f3a" : "#0b4f6c" }} />
+                    {sofar && !ONE_OFF.includes(c.category) && c.budget > 0 && (
+                      <span className="absolute -top-1 block h-4 w-0.5 rounded bg-slate-900" style={{ left: `calc(${pct(sofar.byCategory[c.category]!.planned, c.budget)}% - 1px)` }} aria-hidden />
+                    )}
                   </span>
+                  {sofar && !ONE_OFF.includes(c.category) && c.budget > 0 && (
+                    <span className="mt-0.5 block text-xs text-slate-600">
+                      {t.catSoFar.replace("{b}", eur(sofar.byCategory[c.category]!.planned))}
+                      {sofar.byCategory[c.category]!.spent > sofar.byCategory[c.category]!.planned && <span className="font-semibold text-orange-900"> · {t.overSoFar.replace("{x}", eur(sofar.byCategory[c.category]!.spent - sofar.byCategory[c.category]!.planned))}</span>}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

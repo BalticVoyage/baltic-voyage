@@ -125,7 +125,8 @@ and cached forecasts are served while they refresh.
 
 - Enter an amount, a currency (EUR, DKK, SEK, PLN, NOK, CHF, GBP, USD) and a category. Date, place and note are optional; the place defaults to today's harbour from the log.
 - Each expense is turned into euros with that day's ECB rate (Frankfurter, saved once a day in `app_state.fx`) and keeps that rate. If the rates can't be reached, fixed approximate rates are used.
-- Budgets per category live in `expense_budgets` and can be changed on the page. The first numbers add up to the €20k estimate.
+- Budgets per category live in `expense_budgets` and can be changed on the page. Groceries were cut from €7,500 to €3,500, so the budget is now €16,250 in total.
 - The daily pace leaves out boat, insurance and travel, and anything outside the trip dates. From the third day of the trip it projects the total.
 - `/expenses/export` gives a CSV that opens in Excel or Numbers.
 - Tables `expenses` and `expense_budgets` (migration 0014): only crew can read or write them. Family never sees the tab, and the page sends them back to the map.
+- **So far:** from the first day of the trip the page also compares what was spent up to today with what the budget allows by today. The daily categories share their budget evenly over the trip days, and one-off costs (flights, boat, insurance) count as planned up to their budget. A running-total chart shows both lines day by day, and each category bar has a mark for where it should be today. `?on=YYYY-MM-DD` looks at another day.

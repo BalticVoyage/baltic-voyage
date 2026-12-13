@@ -32,6 +32,6 @@ create policy "crew write budgets" on public.expense_budgets for all using (publ
 grant select, insert, update, delete on public.expense_budgets to authenticated;
 grant all on public.expense_budgets to service_role;
 insert into public.expense_budgets (category, eur) values
-  ('harbour', 2800), ('fuel', 800), ('canal', 950), ('food', 7500), ('eating_out', 1200), ('baby', 450),
+  ('harbour', 2800), ('fuel', 800), ('canal', 950), ('food', 3500), ('eating_out', 1200), ('baby', 450),
   ('travel', 2800), ('boat', 2000), ('insurance', 450), ('sights', 800), ('other', 500)
 on conflict (category) do nothing;
