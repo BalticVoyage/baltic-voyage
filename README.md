@@ -53,10 +53,13 @@ Only stages within *weather reach* (Plan settings: day trips × max stage around
 ### Plan → our plan → day
 - `/weather/plan`: three options (steady, make miles, easy for the baby) from `src/lib/planner.ts` (pure, tested):
   waits for weather, rests after `max_days_in_a_row` and planned harbour nights, doubles short stages when making miles.
+  Every day can be changed by hand (⚓ stay, or tap a departure time); the choices live in the address
+  (`?fix=2027-06-20~stay,2027-06-21~<unix>`) and the days after them are planned again.
   The crew saves one as the plan (`stage_plans`).
-- `/weather`: matrix of stages × days with the saved plan outlined; every cell opens the day.
+- `/weather`: matrix of stages × days with the saved plan outlined; planned cells and the list show the saved
+  departure (as forecast now), so the times match the plan page; every cell opens the day.
 - `/weather/day`: hourly wind with the spread of the three models, what each model says, departures,
-  and "sail this stage on …" (later stages move to the next good day).
+  "sail this stage on …" (later stages move to the next good day) and "leave at … instead".
 - `/weather/harbour`: harbour-day ideas from `harbour_places` (Overture places near each harbour,
   `supabase/seed/places_fetch.py` + `places_near.py`) plus the crew's harbour notes.
 - Confidence = spread between the models (under 4 kn high, under 8 kn medium, else low).

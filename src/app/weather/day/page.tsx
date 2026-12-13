@@ -41,10 +41,13 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
     );
   }
 
-  const b = dw.best;
+  const saved = ctx.saved.get(idx);
+  const inPlan = saved?.day === date;
+  const savedDep = inPlan && saved?.departure ? Date.parse(saved.departure) / 1000 : null;
+  // Planned day: our departure as forecast now; otherwise the best departure of the day.
+  const b = (savedDep != null ? dw.runs.find((r) => r.departure === savedDep) : undefined) ?? dw.best;
   const v = VERDICT[b?.verdict ?? "unknown"];
   const conf = confidenceOf(b?.maxSpread);
-  const inPlan = ctx.saved.get(idx)?.day === date;
   const dayStart = Date.parse(`${date}T00:00:00Z`) / 1000 - w.fromOffset;
   const hours = Array.from({ length: 24 }, (_, h) => {
     const k = w.hourly.times.indexOf(dayStart + h * 3600);
@@ -168,14 +171,27 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
           <h2 className="pb-1 font-semibold text-slate-900">{t.allDepartures}</h2>
           <ul className="divide-y divide-slate-100 text-sm">
             {dw.runs.map((r) => (
-              <li key={r.departure} className="flex flex-wrap items-center gap-x-2 py-2">
+              <li key={r.departure} className={`flex flex-wrap items-center gap-x-2 py-2 ${r.departure === savedDep ? "-mx-3 bg-sky-50 px-3" : ""}`}>
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: VERDICT[r.verdict].solid }} />
                 <span className="w-28 font-semibold">{r.verdict === "unknown" ? clock(r.departure, w.fromOffset) : span(r, w.fromOffset, w.toOffset)}</span>
                 {r.verdict !== "unknown" && <span className="min-w-0 flex-1 text-slate-600">{windText(r, t, locale)}</span>}
                 {r.verdict !== "unknown" && (
-                  <Link href={`/weather/map?stage=${idx + 1}&dep=${r.departure}`} className="text-sky-800 underline">
+                  <Link href={`/weather/map?stage=${idx + 1}&dep=${r.departure}`} className="text-sky-800 underline" aria-label={t.windMap}>
                     🗺️
                   </Link>
+                )}
+                {r.departure === savedDep ? (
+                  <span className="w-full pl-4 text-xs font-semibold text-sky-900">✓ {t.inOurPlan}</span>
+                ) : (
+                  ctx.isCrew &&
+                  r.verdict !== "unknown" && (
+                    <form action={moveStage} className="w-full pl-4">
+                      <input type="hidden" name="stage" value={idx} />
+                      <input type="hidden" name="date" value={date} />
+                      <input type="hidden" name="dep" value={r.departure} />
+                      <button className="min-h-9 text-xs font-semibold text-sky-800 underline">{t.takeDeparture.replace("{t}", clock(r.departure, w.fromOffset))}</button>
+                    </form>
+                  )
                 )}
               </li>
             ))}

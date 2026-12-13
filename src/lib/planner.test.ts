@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confidenceOf, planDays, rechain, summarisePlan, type StageWx } from "./planner";
+import { confidenceOf, formatFixes, parseFixes, planDays, rechain, summarisePlan, type StageWx } from "./planner";
 import type { Stage, Waypoint } from "./plan";
 import type { Run, Verdict } from "./weather";
 
@@ -50,6 +50,33 @@ describe("planDays", () => {
     expect(p.map((d) => d.legs.length ? "sail" : d.stay?.why)).toEqual(["sail", "planned", "sail", "sail", "sail"]);
     const p2 = planDays(st.slice(1), m, DATES, "steady", S);
     expect(p2.map((d) => d.legs.length ? "sail" : d.stay?.why)).toEqual(["sail", "sail", "sail", "rest", "sail"]);
+  });
+});
+
+describe("days chosen by hand", () => {
+  const st = [stage(0), stage(1), stage(2)];
+  const m = new Map(st.map((s) => [s.index, wx(s, ["go", "caution", "go", "go"])]));
+  it("stays when told to and sails the stage on the next day instead", () => {
+    const p = planDays(st, m, DATES.slice(0, 3), "steady", S, parseFixes("2027-06-14~stay"));
+    expect(p.map((d) => d.legs.map((l) => l.stage.index).join("") || d.stay?.why)).toEqual(["chosen", "weather", "0"]);
+    expect(p[0].fixed).toBe(true);
+  });
+  it("sails a day the option would wait, at the chosen departure, and marks it", () => {
+    const dep = day0("2027-06-15") + 11 * 3600;
+    const p = planDays(st, m, DATES.slice(0, 3), "steady", S, parseFixes(`2027-06-15~${dep}`));
+    expect(p.map((d) => d.legs.map((l) => l.stage.index).join(""))).toEqual(["0", "1", "2"]);
+    expect(p[1].legs[0]).toMatchObject({ forced: true });
+    expect(p[1].legs[0].run.departure).toBe(dep);
+  });
+  it("sails on a planned rest day when told to", () => {
+    const st2 = [stage(0, 4, wp("B", 2)), stage(1)];
+    const m2 = new Map(st2.map((s) => [s.index, wx(s, ["go", "go", "go", "go"])]));
+    const p = planDays(st2, m2, DATES.slice(0, 3), "steady", S, parseFixes("2027-06-15~sail"));
+    expect(p.map((d) => d.legs.map((l) => l.stage.index).join("") || d.stay?.why)).toEqual(["0", "1", "end"]);
+  });
+  it("reads and writes the choices in the address", () => {
+    const f = parseFixes("2027-06-15~sail,junk,2027-06-14~stay,2027-06-16~1781600400,2027-06-17~x");
+    expect(formatFixes(f)).toBe("2027-06-14~stay,2027-06-15~sail,2027-06-16~1781600400");
   });
 });
 

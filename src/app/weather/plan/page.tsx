@@ -3,10 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getMessages, type Locale, type Messages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
-import { dayConfidence, planDays, summarisePlan, PLAN_OPTIONS, type PlanDay, type PlanOption } from "@/lib/planner";
+import { dayConfidence, formatFixes, parseFixes, planDays, summarisePlan, PLAN_OPTIONS, type DayFix, type PlanDay, type PlanOption } from "@/lib/planner";
 import { windCss } from "@/lib/windColour";
 import { compass } from "@/lib/weather";
-import { AsOf, ConfDots, WeatherTabs, dayLabel, reasonText, span, windText } from "../ui";
+import { AsOf, ConfDots, VERDICT, WeatherTabs, clock, dayLabel, reasonText, span, windText } from "../ui";
 import { savePlan } from "../actions";
 
 const OPT_LABEL: Record<PlanOption, ["optSteady" | "optMiles" | "optEasy", "optSteadySub" | "optMilesSub" | "optEasySub"]> = {
@@ -14,10 +14,21 @@ const OPT_LABEL: Record<PlanOption, ["optSteady" | "optMiles" | "optEasy", "optS
   miles: ["optMiles", "optMilesSub"],
   easy: ["optEasy", "optEasySub"],
 };
-const STAY_KEY = { weather: "stayWeather", rest: "stayRest", planned: "stayPlanned", night: "stayNight", end: "stayEnd", unknown: "stayUnknown" } as const;
+const STAY_KEY = { weather: "stayWeather", rest: "stayRest", planned: "stayPlanned", night: "stayNight", end: "stayEnd", unknown: "stayUnknown", chosen: "stayChosen" } as const;
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ opt?: string }> }) {
-  const { opt: optParam } = await searchParams;
+/** Address of this page with one day's choice changed (null: back to automatic). */
+function hrefWith(opt: PlanOption, fixes: Map<string, DayFix>, date?: string, v?: DayFix | null) {
+  const m = new Map(fixes);
+  if (date) {
+    if (v == null) m.delete(date);
+    else m.set(date, v);
+  }
+  const f = formatFixes(m);
+  return `/weather/plan?opt=${opt}${f ? `&fix=${encodeURIComponent(f)}` : ""}`;
+}
+
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ opt?: string; fix?: string }> }) {
+  const { opt: optParam, fix } = await searchParams;
   const opt: PlanOption = PLAN_OPTIONS.includes(optParam as PlanOption) ? (optParam as PlanOption) : "steady";
   const { locale, t } = await getMessages();
   const supabase = await createClient();
@@ -28,7 +39,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   } catch (e) {
     console.error("plan page failed", e);
   }
-  const days = ctx ? planDays(ctx.ahead, ctx.windows, ctx.dates, opt, ctx.settings) : [];
+  const fixes = parseFixes(fix);
+  for (const d of fixes.keys()) if (!ctx?.dates.includes(d)) fixes.delete(d);
+  const days = ctx ? planDays(ctx.ahead, ctx.windows, ctx.dates, opt, ctx.settings, fixes) : [];
   const sum = summarisePlan(days);
 
   return (
@@ -39,11 +52,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <div className="rounded-xl bg-sky-900 p-4 text-white">
           <h1 className="text-2xl font-semibold">{t.planTitle}</h1>
           <p className="mt-1 text-sm text-sky-100">{t.planIntro.replace("{n}", String(ctx?.dates.length ?? 0))}</p>
+          <p className="mt-1 text-sm text-sky-100">{t.pickHint}</p>
           <div className="mt-3 grid grid-cols-3 gap-1.5">
             {PLAN_OPTIONS.map((o) => (
               <Link
                 key={o}
-                href={`/weather/plan?opt=${o}`}
+                href={hrefWith(o, fixes)}
                 aria-current={o === opt ? "true" : undefined}
                 className={`flex min-h-14 flex-col items-center justify-center rounded-lg border border-sky-400/60 px-1 py-1.5 text-center text-sm leading-tight font-semibold ${o === opt ? "bg-white text-sky-950" : "text-white"}`}
               >
@@ -73,12 +87,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </div>
             <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm">
               {days.map((d) => (
-                <DayItem key={d.date} d={d} t={t} locale={locale} ctx={ctx!} />
+                <DayItem key={d.date} d={d} t={t} locale={locale} ctx={ctx!} opt={opt} fixes={fixes} />
               ))}
             </ol>
+            {fixes.size > 0 && (
+              <Link href={hrefWith(opt, new Map())} className="block text-center text-sm font-semibold text-sky-800 underline">
+                ↺ {t.resetChoices.replace("{n}", String(fixes.size))}
+              </Link>
+            )}
             {ctx.isCrew ? (
               <form action={savePlan}>
                 <input type="hidden" name="opt" value={opt} />
+                <input type="hidden" name="fix" value={formatFixes(fixes)} />
                 <button className="min-h-12 w-full rounded-xl bg-sky-900 font-semibold text-white">{t.savePlan}</button>
               </form>
             ) : (
@@ -93,7 +113,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   );
 }
 
-function DayItem({ d, t, locale, ctx }: { d: PlanDay; t: Messages; locale: Locale; ctx: NonNullable<Awaited<ReturnType<typeof loadWeather>>> }) {
+type Ctx = NonNullable<Awaited<ReturnType<typeof loadWeather>>>;
+function DayItem({ d, t, locale, ctx, opt, fixes }: { d: PlanDay; t: Messages; locale: Locale; ctx: Ctx; opt: PlanOption; fixes: Map<string, DayFix> }) {
   const conf = dayConfidence(d);
   const [dow, dom] = [dayLabel(d.date, locale, { weekday: "short" }), dayLabel(d.date, locale, { day: "numeric" })];
   const first = d.legs[0];
@@ -114,7 +135,7 @@ function DayItem({ d, t, locale, ctx }: { d: PlanDay; t: Messages; locale: Local
       <div className="w-11 shrink-0 text-center">
         <div className="text-xs text-slate-500">{dow}</div>
         <div className="text-xl leading-none font-bold text-slate-900">{dom}</div>
-        <div className="mx-auto mt-1.5 h-3 w-3 rounded-full" style={{ background: first ? "#1f8a4c" : "#c2412d" }} />
+        <div className="mx-auto mt-1.5 h-3 w-3 rounded-full" style={{ background: first ? "#1f8a4c" : d.stay?.why === "chosen" ? "#334155" : "#c2412d" }} />
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         {first ? (
@@ -158,5 +179,65 @@ function DayItem({ d, t, locale, ctx }: { d: PlanDay; t: Messages; locale: Local
       {href && <span className="self-center text-slate-400">›</span>}
     </div>
   );
-  return <li>{href ? <Link href={href} className="block hover:bg-slate-50">{body}</Link> : body}</li>;
+  return (
+    <li className={d.fixed ? "bg-sky-50/60" : undefined}>
+      {href ? (
+        <Link href={href} className="block hover:bg-slate-50">
+          {body}
+        </Link>
+      ) : (
+        body
+      )}
+      <DayChoice d={d} t={t} ctx={ctx} opt={opt} fixes={fixes} />
+    </li>
+  );
+}
+
+/** Choose the day by hand: stay in harbour, or one of the day's departures, coloured by its verdict. */
+function DayChoice({ d, t, ctx, opt, fixes }: { d: PlanDay; t: Messages; ctx: Ctx; opt: PlanOption; fixes: Map<string, DayFix> }) {
+  const stage = d.legs[0]?.stage ?? d.stay?.stage;
+  const w = stage && ctx.windows.get(stage.index);
+  if (!stage || !w) return null;
+  const local = (u: number) => (((u + w.fromOffset) / 3600) % 24 + 24) % 24;
+  const runs = (w.days.find((x) => x.day.date === d.date)?.runs ?? []).filter((r) => r.verdict !== "unknown" && (w.overnight || (local(r.departure) >= 4 && local(r.departure) <= 16)));
+  if (!runs.length) return null;
+  const chosen = d.legs[0]?.run.departure;
+  const staying = !d.legs.length;
+  const chip = "flex min-h-9 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-semibold";
+  return (
+    <div className="px-3 pb-3 pl-[4.25rem]">
+      {d.legs[0]?.forced && <p className="pb-1 text-xs font-semibold text-amber-800">⚠️ {t.forcedNote}</p>}
+      <div className="flex gap-1 overflow-x-auto pb-0.5" role="group" aria-label={t.pickDeparture}>
+        <Link
+          href={hrefWith(opt, fixes, d.date, "stay")}
+          aria-current={staying ? "true" : undefined}
+          title={t.stayHere}
+          className={`${chip} ${staying ? "bg-slate-800 text-white" : "border border-slate-300 bg-white text-slate-700"}`}
+        >
+          ⚓
+        </Link>
+        {runs.map((r) => {
+          const on = r.departure === chosen;
+          const v = VERDICT[r.verdict];
+          return (
+            <Link
+              key={r.departure}
+              href={hrefWith(opt, fixes, d.date, r.departure)}
+              aria-current={on ? "true" : undefined}
+              aria-label={`${clock(r.departure, w.fromOffset)} ${t[v.key]}`}
+              className={chip}
+              style={{ background: on ? v.solid : v.pale, color: on ? "#fff" : v.ink, outline: on ? "2px solid #0f172a" : undefined, outlineOffset: "-2px" }}
+            >
+              {clock(r.departure, w.fromOffset)}
+            </Link>
+          );
+        })}
+      </div>
+      {d.fixed && (
+        <Link href={hrefWith(opt, fixes, d.date, null)} className="mt-1 inline-block text-xs font-semibold text-sky-800 underline">
+          ↺ {t.autoDay}
+        </Link>
+      )}
+    </div>
+  );
 }

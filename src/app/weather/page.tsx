@@ -8,7 +8,16 @@ import { windCss } from "@/lib/windColour";
 import { vapidPublicKey } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PushSettings } from "@/components/PushSettings";
+import type { SavedStage } from "@/lib/stagePlans";
+import type { StageWindows } from "@/lib/windows";
 import { AsOf, ConfDots, VERDICT, WeatherTabs, clock, dayLabel } from "./ui";
+
+const savedDeparture = (sv: SavedStage | undefined) => (sv?.departure ? Date.parse(sv.departure) / 1000 : null);
+/** The run leaving at `dep` on `date` (as forecast now), else the best one of the day. */
+function runOf(w: StageWindows | undefined, date: string, dep: number | null) {
+  const d = w?.days.find((x) => x.day.date === date);
+  return (dep != null ? d?.runs.find((r) => r.departure === dep) : undefined) ?? d?.best;
+}
 
 export default async function OurPlanPage() {
   const { locale, t } = await getMessages();
@@ -90,6 +99,7 @@ export default async function OurPlanPage() {
                   {rows.map((st) => {
                     const w = ctx!.windows.get(st.index);
                     const savedDay = ctx!.saved.get(st.index)?.day;
+                    const savedDep = savedDeparture(ctx!.saved.get(st.index));
                     return (
                       <tr key={st.index}>
                         <th className="text-left align-middle font-normal leading-tight">
@@ -99,9 +109,10 @@ export default async function OurPlanPage() {
                           </span>
                         </th>
                         {dates.map((date) => {
-                          const b = w?.days.find((d) => d.day.date === date)?.best;
-                          const v = VERDICT[b?.verdict ?? "unknown"];
                           const on = savedDay === date;
+                          // Our plan's departure (as forecast now) where planned, else the best of the day.
+                          const b = runOf(w, date, on ? savedDep : null);
+                          const v = VERDICT[b?.verdict ?? "unknown"];
                           return (
                             <td key={date} className="p-0">
                               <Link
@@ -155,7 +166,7 @@ export default async function OurPlanPage() {
                       const first = rows.find((s) => s.index === ks[0])!;
                       const lastSt = rows.find((s) => s.index === ks[ks.length - 1])!;
                       const w = ctx!.windows.get(first.index);
-                      const b = w?.days.find((d) => d.day.date === date)?.best;
+                      const b = runOf(w, date, savedDeparture(ctx!.saved.get(first.index)));
                       return (
                         <li key={date}>
                           <Link href={`/weather/day?stage=${first.index + 1}&date=${date}`} className="flex min-h-11 items-center gap-2 py-1.5">

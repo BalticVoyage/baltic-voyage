@@ -9,9 +9,30 @@ export const PLAN_OPTIONS: PlanOption[] = ["steady", "miles", "easy"];
 /** What the planner needs from a stage's weather windows (StageWindows fits). */
 export type StageWx = { stage: Stage; overnight: boolean; fromOffset: number; days: { day: { date: string }; runs: Run[] }[] };
 
-export type PlanLeg = { stage: Stage; run: Run };
-export type StayWhy = "weather" | "rest" | "planned" | "night" | "end" | "unknown";
-export type PlanDay = { date: string; legs: PlanLeg[]; stay?: { at: Waypoint; why: StayWhy; best?: Run; stage?: Stage } };
+/** Departure the option itself would not take (the crew chose it). */
+export type PlanLeg = { stage: Stage; run: Run; forced?: boolean };
+export type StayWhy = "weather" | "rest" | "planned" | "night" | "end" | "unknown" | "chosen";
+/** `fixed`: the crew decided this day by hand. */
+export type PlanDay = { date: string; legs: PlanLeg[]; fixed?: boolean; stay?: { at: Waypoint; why: StayWhy; best?: Run; stage?: Stage } };
+/** A day decided by hand: stay in harbour, sail (best departure of the day), or sail leaving at this unix time. */
+export type DayFix = "stay" | "sail" | number;
+
+/** `2027-06-20~stay,2027-06-21~1750492800` <-> Map. Unknown items are dropped. */
+export function parseFixes(raw: string | undefined | null): Map<string, DayFix> {
+  const out = new Map<string, DayFix>();
+  for (const item of (raw ?? "").split(",")) {
+    const [d, v] = item.split("~");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d ?? "")) continue;
+    if (v === "stay" || v === "sail") out.set(d, v);
+    else if (/^\d{9,11}$/.test(v ?? "")) out.set(d, Number(v));
+  }
+  return out;
+}
+export const formatFixes = (m: Map<string, DayFix>) =>
+  [...m.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([d, v]) => `${d}~${v}`)
+    .join(",");
 export type PlannerSettings = { maxHoursPerDay: number; maxDaysInARow: number; maxWindKn: number; preferredDeparture: string };
 
 export type Confidence = "high" | "medium" | "low" | "unknown";
@@ -50,7 +71,7 @@ export function accepts(r: Run, opt: PlanOption, s: PlannerSettings) {
  * sailing days, after a night passage and for the nights planned at a harbour.
  * "Make miles" also sails two stages in one day when both fit into the normal sailing day.
  */
-export function planDays(stages: Stage[], wx: Map<number, StageWx>, dates: string[], opt: PlanOption, s: PlannerSettings): PlanDay[] {
+export function planDays(stages: Stage[], wx: Map<number, StageWx>, dates: string[], opt: PlanOption, s: PlannerSettings, fixes: Map<string, DayFix> = new Map()): PlanDay[] {
   const out: PlanDay[] = [];
   let k = 0;
   let streak = 0;
@@ -60,6 +81,26 @@ export function planDays(stages: Stage[], wx: Map<number, StageWx>, dates: strin
   dates.forEach((date, i) => {
     const st = stages[k];
     if (!st) return out.push({ date, legs: [], stay: { at: at!, why: "end" } });
+    const fix = fixes.get(date);
+    if (fix === "stay") {
+      streak = 0;
+      const w = wx.get(st.index);
+      return out.push({ date, legs: [], fixed: true, stay: { at: st.from, why: "chosen", best: w && pickRun(w, date, opt, s), stage: st } });
+    }
+    if (fix !== undefined) {
+      // Sail by hand: the chosen departure, else the best of the day, whatever the option thinks of it.
+      const w = wx.get(st.index);
+      const runs = w?.days.find((x) => x.day.date === date)?.runs ?? [];
+      const r = (typeof fix === "number" ? runs.find((x) => x.departure === fix) : undefined) ?? (w && pickRun(w, date, opt, s));
+      if (w && r && r.verdict !== "unknown") {
+        k++;
+        out.push({ date, legs: [{ stage: st, run: r, forced: !accepts(r, opt, s) }], fixed: true });
+        streak = i <= restUntil ? 1 : streak + 1;
+        restUntil = Math.min(restUntil, i);
+        afterSail(st, r, w, i);
+        return;
+      }
+    }
     if (i <= restUntil) {
       streak = 0;
       return out.push({ date, legs: [], stay: { at: st.from, why: restWhy } });
@@ -89,19 +130,24 @@ export function planDays(stages: Stage[], wx: Map<number, StageWx>, dates: strin
     out.push({ date, legs });
     streak++;
     const last = legs[legs.length - 1];
-    at = last.stage.to;
-    if (last.stage.to.stayNights > 0) {
-      restUntil = i + last.stage.to.stayNights;
+    afterSail(last.stage, last.run, w!, i, legs[0].run.departure);
+  });
+  return out;
+
+  /** Planned nights in the harbour reached, and a rest day after a night passage. */
+  function afterSail(st: Stage, r: Run, w: StageWx, i: number, departure = r.departure) {
+    at = st.to;
+    if (st.to.stayNights > 0) {
+      restUntil = i + st.to.stayNights;
       restWhy = "planned";
     }
-    const arrDay = Math.floor((last.run.arrival + w!.fromOffset) / 86400);
-    const depDay = Math.floor((legs[0].run.departure + w!.fromOffset) / 86400);
+    const arrDay = Math.floor((r.arrival + w.fromOffset) / 86400);
+    const depDay = Math.floor((departure + w.fromOffset) / 86400);
     if (arrDay > depDay && restUntil < i + 1) {
       restUntil = i + 1;
       restWhy = "night";
     }
-  });
-  return out;
+  }
 }
 
 export type PlanSummary = { sailingDays: number; harbourDays: number; nm: number; maxWind: number; stages: number };

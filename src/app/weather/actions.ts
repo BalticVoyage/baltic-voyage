@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadWeather } from "@/lib/weatherData";
-import { planDays, rechain, PLAN_OPTIONS, type PlanOption } from "@/lib/planner";
+import { parseFixes, planDays, rechain, PLAN_OPTIONS, type PlanOption } from "@/lib/planner";
 import type { Run } from "@/lib/weather";
 import { getLocale, messagesFor } from "@/lib/i18n";
 import { sendPush, type PushSub } from "@/lib/push";
@@ -39,7 +39,7 @@ export async function savePlan(formData: FormData) {
   const { db, userId } = await me();
   const ctx = await loadWeather(db, { userId });
   if (!ctx || !ctx.isCrew) throw new Error("crew only");
-  const days = planDays(ctx.ahead, ctx.windows, ctx.dates, opt, ctx.settings);
+  const days = planDays(ctx.ahead, ctx.windows, ctx.dates, opt, ctx.settings, parseFixes(String(formData.get("fix") ?? "")));
   const rows = days.flatMap((d) => d.legs.map((l) => row(ctx.plan.id, l.stage, d.date, l.run, opt, userId)));
   // Replace the plan for the stages ahead; days already sailed stay as they were.
   const aheadFrom = ctx.ahead.map((s) => s.from.id);
@@ -57,16 +57,28 @@ export async function savePlan(formData: FormData) {
 export async function moveStage(formData: FormData) {
   const index = Number(formData.get("stage"));
   const date = String(formData.get("date"));
+  const dep = Number(formData.get("dep")) || null;
   const { db, userId } = await me();
   const ctx = await loadWeather(db, { userId });
   if (!ctx || !ctx.isCrew) throw new Error("crew only");
   const order = ctx.ahead.map((s) => s.index);
   if (!order.includes(index) || !ctx.dates.includes(date)) throw new Error("stage or day out of reach");
   const savedDays = new Map([...ctx.saved.entries()].filter(([k]) => order.includes(k)).map(([k, v]) => [k, v.day]));
-  const best = (k: number, d: string) => ctx.windows.get(k)?.days.find((x) => x.day.date === d)?.best;
+  const best = (k: number, d: string) => {
+    const day = ctx.windows.get(k)?.days.find((x) => x.day.date === d);
+    // The departure chosen by hand for the moved stage; the best of the day for the others.
+    return (k === index && dep ? day?.runs.find((r) => r.departure === dep) : undefined) ?? day?.best;
+  };
+  // Stages that keep their day also keep their saved departure.
+  const keep = (k: number, d: string) => {
+    const sv = ctx.saved.get(k);
+    if (k === index || sv?.day !== d || !sv.departure) return undefined;
+    const t = Date.parse(sv.departure) / 1000;
+    return ctx.windows.get(k)?.days.find((x) => x.day.date === d)?.runs.find((r) => r.departure === t);
+  };
   const next = rechain(order, savedDays, index, date, ctx.dates, (k, d) => best(k, d)?.verdict === "go");
   const option = ctx.saved.values().next().value?.option ?? "steady";
-  const rows = [...next.entries()].map(([k, d]) => row(ctx.plan.id, ctx.stages[k], d, best(k, d), option, userId));
+  const rows = [...next.entries()].map(([k, d]) => row(ctx.plan.id, ctx.stages[k], d, keep(k, d) ?? best(k, d), option, userId));
   const { error } = await db.from("stage_plans").upsert(rows);
   if (error) throw new Error(error.message);
   const dropped = order.filter((k) => !next.has(k) && ctx.saved.has(k)).map((k) => ctx.stages[k].from.id);
