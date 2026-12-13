@@ -3,10 +3,50 @@ import "server-only";
 import type { Stage, Waypoint } from "./plan";
 import type { FullSettings } from "./planData";
 import { fetchHarbourDays, fetchStageForecast, fetchWindGrid, type HarbourDays, type WindGrid } from "./openMeteo";
-import { bestRun, candidateDepartures, samplePoints, simulate, stageSteps, type DayInfo, type Limits, type Run } from "./weather";
+import { bestRun, candidateDepartures, samplePoints, simulate, stageSteps, type DayInfo, type Limits, type Run, type StageForecast } from "./weather";
 
 export type DayWindow = { day: DayInfo; runs: Run[]; best: Run | undefined };
-export type StageWindows = { stage: Stage; overnight: boolean; fromOffset: number; toOffset: number; hasWaves: boolean; days: DayWindow[] };
+/** Wind along the stage per hour, averaged over its sample points; low/high = range of the three models. */
+export type Hourly = { times: number[]; wind: (number | null)[]; low: (number | null)[]; high: (number | null)[]; gust: (number | null)[]; dir: (number | null)[]; byModel: Record<string, (number | null)[]> };
+export type StageWindows = {
+  stage: Stage;
+  overnight: boolean;
+  fromOffset: number;
+  toOffset: number;
+  hasWaves: boolean;
+  days: DayWindow[];
+  hourly: Hourly;
+  /** When the forecast was fetched (unix). */
+  fetchedAt: number | null;
+};
+
+const mean = (xs: (number | null | undefined)[]) => {
+  const v = xs.filter((x): x is number => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+export function hourlyOf(fc: StageForecast): Hourly {
+  const pts = fc.points;
+  const mid = pts[Math.floor(pts.length / 2)];
+  const names = Object.keys(pts[0]?.byModel ?? {});
+  return {
+    times: fc.times,
+    wind: fc.times.map((_, k) => mean(pts.map((p) => p.windKn[k]))),
+    low: fc.times.map((_, k) => {
+      const v = pts.map((p) => p.lowKn?.[k]).filter((x): x is number => x != null);
+      return v.length ? Math.min(...v) : null;
+    }),
+    high: fc.times.map((_, k) => {
+      const v = pts.map((p) => p.highKn?.[k]).filter((x): x is number => x != null);
+      return v.length ? Math.max(...v) : null;
+    }),
+    gust: fc.times.map((_, k) => {
+      const v = pts.map((p) => p.gustKn[k]).filter((x): x is number => x != null);
+      return v.length ? Math.max(...v) : null;
+    }),
+    dir: mid ? mid.dirDeg : [],
+    byModel: Object.fromEntries(names.map((n) => [n, fc.times.map((_, k) => mean(pts.map((p) => p.byModel?.[n]?.[k])))])),
+  };
+}
 
 const OVERNIGHT_H = 14; // longer than a long summer day: plan it as a night passage
 
@@ -27,7 +67,16 @@ export async function stageWindows(stage: Stage, wps: Waypoint[], s: FullSetting
       .map((dep) => simulate(steps, samples, fc, dep, lim, day, opts));
     return { day, runs, best: bestRun(runs, o.start + (ph * 60 + pm) * 60) };
   });
-  return { stage, overnight, fromOffset: origin.offset, toOffset: dest.offset, hasWaves: fc.points.some((p) => p.waveM.some((w) => w != null)), days };
+  return {
+    stage,
+    overnight,
+    fromOffset: origin.offset,
+    toOffset: dest.offset,
+    hasWaves: fc.points.some((p) => p.waveM.some((w) => w != null)),
+    days,
+    hourly: hourlyOf(fc),
+    fetchedAt: fc.fetchedAt ?? null,
+  };
 }
 
 /** One entry per stage; a stage whose forecast could not be fetched comes back as `{ stage, failed: true }`. */

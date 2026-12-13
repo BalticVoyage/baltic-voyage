@@ -13,11 +13,17 @@ export type PointSeries = {
   dirDeg: (number | null)[]; // direction the wind comes FROM
   waveM: (number | null)[];
   spreadKn: (number | null)[]; // disagreement between models (max − min sustained wind)
+  /** Lowest and highest sustained wind of the models, and each model's own series (for the day chart). */
+  lowKn?: (number | null)[];
+  highKn?: (number | null)[];
+  byModel?: Record<string, (number | null)[]>;
 };
 
 export type StageForecast = {
   times: number[]; // unix seconds, hourly
   points: PointSeries[];
+  /** When the forecast was fetched from Open-Meteo (unix); older when it came from the saved store. */
+  fetchedAt?: number;
 };
 
 /** Per destination harbour and local calendar day. */

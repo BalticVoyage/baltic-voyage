@@ -1,4 +1,5 @@
 "use client";
+import { SCALE, windRgb as colour } from "@/lib/windColour";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 
@@ -23,34 +24,6 @@ export type WindMapLabels = {
 
 const BASE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const STEP_S = 900; // slider step: 15 min
-
-// Colour scale (knots), close to what sailing apps use: calm blue → green → yellow → orange → red → purple.
-const SCALE: [number, [number, number, number]][] = [
-  [0, [98, 113, 183]],
-  [4, [57, 97, 159]],
-  [7, [74, 148, 169]],
-  [10, [77, 141, 123]],
-  [13, [83, 165, 83]],
-  [16, [53, 159, 53]],
-  [19, [167, 157, 81]],
-  [22, [159, 127, 58]],
-  [25, [161, 108, 92]],
-  [29, [129, 58, 78]],
-  [34, [175, 80, 136]],
-  [40, [117, 74, 147]],
-];
-function colour(kn: number): [number, number, number] {
-  if (kn <= SCALE[0][0]) return SCALE[0][1];
-  for (let i = 1; i < SCALE.length; i++) {
-    if (kn <= SCALE[i][0]) {
-      const [k0, c0] = SCALE[i - 1];
-      const [k1, c1] = SCALE[i];
-      const f = (kn - k0) / (k1 - k0);
-      return [0, 1, 2].map((j) => Math.round(c0[j] + (c1[j] - c0[j]) * f)) as [number, number, number];
-    }
-  }
-  return SCALE[SCALE.length - 1][1];
-}
 
 /** Wind at a place and time: speed (kn) and the direction it blows TOWARDS as east/north components. */
 function windAt(g: WindGridData, lat: number, lon: number, t: number): { kn: number; u: number; v: number; from: number } | null {

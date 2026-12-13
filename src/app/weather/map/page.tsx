@@ -33,7 +33,7 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
     <main className="flex min-h-dvh flex-col">
       <Header t={t} locale={locale} active="weather" />
       <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
-        <Link href={`/weather?from=${idx + 1}`} className="text-sm text-sky-800 underline">
+        <Link href="/weather" className="text-sm text-sky-800 underline">
           ← {t.backToWeather}
         </Link>
         {stage && (

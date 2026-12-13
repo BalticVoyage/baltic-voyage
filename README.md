@@ -47,7 +47,32 @@ For the next stages of the active plan, the app sails each stage through the Ope
 Each departure time is judged against the family limits in `voyage_settings`
 (wind, gusts, waves, beating wind, hours per day, arrival before sunset) and the best departure per day is shown.
 Logic: `src/lib/weather.ts` (pure, tested), data: `src/lib/openMeteo.ts`, glue: `src/lib/windows.ts`.
-Forecasts are cached for 30 minutes.
+
+Only stages within *weather reach* (Plan settings: day trips × max stage around the last GPS fix) get forecasts.
+
+### Plan → our plan → day
+- `/weather/plan`: three options (steady, make miles, easy for the baby) from `src/lib/planner.ts` (pure, tested):
+  waits for weather, rests after `max_days_in_a_row` and planned harbour nights, doubles short stages when making miles.
+  The crew saves one as the plan (`stage_plans`).
+- `/weather`: matrix of stages × days with the saved plan outlined; every cell opens the day.
+- `/weather/day`: hourly wind with the spread of the three models, what each model says, departures,
+  and "sail this stage on …" (later stages move to the next good day).
+- `/weather/harbour`: harbour-day ideas from `harbour_places` (Overture places near each harbour,
+  `supabase/seed/places_fetch.py` + `places_near.py`) plus the crew's harbour notes.
+- Confidence = spread between the models (under 4 kn high, under 8 kn medium, else low).
+
+### Forecast store and hourly job
+Open-Meteo answers are saved in `forecast_cache` (server only). `netlify/functions/weather-cron.mjs`
+runs hourly and calls `/api/cron/weather`, which refreshes forecasts older than ~3 h for the stages in reach
+and sends alerts. Pages use saved forecasts; if Open-Meteo refuses (shared daily quota), an older one
+(up to 36 h) is shown with its time. The route refuses to run more than once in 50 minutes.
+For local testing without quota: `OPEN_METEO_FAKE=1 npm run dev` (made-up data, bypasses the store).
+
+### Phone alerts (Web Push)
+`/weather` → "Turn on alerts" (on the iPhone: add the site to the Home Screen first). Subscriptions in
+`push_subscriptions`, keys in `app_state` (`vapid`), service worker `public/sw.js`, sending in `src/lib/push.ts`,
+rules in `src/lib/alerts.ts`: a planned day changing Good/Possible/Stay, wind or gusts changing by 5 kn or more
+(each change once), and an optional morning summary after 07:00.
 
 ## Routes around land and shallows (`supabase/seed/route_auto.py`)
 

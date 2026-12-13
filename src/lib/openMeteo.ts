@@ -1,26 +1,57 @@
 import "server-only";
 // Open-Meteo (free, open data): wind from DMI HARMONIE → DWD ICON → ECMWF, waves from the marine API.
+import { createAdminClient } from "./supabase/admin";
 import type { DayInfo, PointSeries, StageForecast } from "./weather";
 
 const DAYS = 8;
-const MODELS = ["dmi_seamless", "icon_seamless", "ecmwf_ifs025"] as const;
-const REVALIDATE = 1800; // forecasts update a few times a day; 30 min cache keeps us far below the free quota
+export const MODELS = ["dmi_seamless", "icon_seamless", "ecmwf_ifs025"] as const;
+export const MODEL_NAMES: Record<(typeof MODELS)[number], string> = { dmi_seamless: "DMI HARMONIE", icon_seamless: "DWD ICON", ecmwf_ifs025: "ECMWF" };
+/** The hourly job refreshes every 3 h; anything younger than this is used as it is. */
+export const FRESH_S = 3 * 3600 - 10 * 60;
+/** When Open-Meteo refuses, an older saved forecast is still better than none. */
+const STALE_OK_S = 36 * 3600;
 
 type Loc = { lat: number; lon: number };
 const coords = (pts: Loc[]) => `latitude=${pts.map((p) => p.lat.toFixed(3)).join(",")}&longitude=${pts.map((p) => p.lon.toFixed(3)).join(",")}`;
 
-async function getJson(url: string, attempt = 0, revalidate = REVALIDATE): Promise<unknown> {
+export type Fetched<T> = { body: T; fetchedAt: number };
+
+async function live(url: string, attempt = 0): Promise<unknown> {
+  if (process.env.OPEN_METEO_FAKE === "1" && process.env.NODE_ENV !== "production") return (await import("./openMeteoFake")).fakeOpenMeteo(url);
   try {
-    const res = await fetch(url, { next: { revalidate }, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     // 429: the free quota is counted per internet address, and cloud servers share addresses with others.
-    // A retry often leaves from another address. Once a forecast is cached, Next.js keeps serving it while it refreshes.
     if (res.status === 429) throw new Error("Open-Meteo rate limit");
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
     return await res.json();
   } catch (e) {
     if (attempt >= 1) throw e;
-    await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
-    return getJson(url, attempt + 1, revalidate); // one retry: mobile networks, cold starts and shared quotas drop the odd request
+    await new Promise((r) => setTimeout(r, 500));
+    return live(url, attempt + 1); // one retry: cold starts and shared quotas drop the odd request
+  }
+}
+
+/**
+ * Open-Meteo through the forecast store in Supabase: a saved answer younger than `maxAgeS` is used
+ * as it is; otherwise ask Open-Meteo and save the answer; if that fails, fall back to an older one.
+ */
+async function getJson(url: string, maxAgeS = FRESH_S): Promise<Fetched<unknown>> {
+  const db = createAdminClient();
+  if (process.env.OPEN_METEO_FAKE === "1" && process.env.NODE_ENV !== "production") return { body: await live(url), fetchedAt: Date.now() / 1000 };
+  const { data: saved } = await db.from("forecast_cache").select("body, fetched_at").eq("key", url).maybeSingle();
+  const savedAt = saved ? Date.parse(saved.fetched_at) / 1000 : 0;
+  const now = Date.now() / 1000;
+  if (saved && now - savedAt < maxAgeS) return { body: saved.body, fetchedAt: savedAt };
+  try {
+    const body = await live(url);
+    await db.from("forecast_cache").upsert({ key: url, body, fetched_at: new Date().toISOString() });
+    return { body, fetchedAt: now };
+  } catch (e) {
+    if (saved && now - savedAt < STALE_OK_S) {
+      console.warn("Open-Meteo failed, using saved forecast from", saved.fetched_at, (e as Error).message);
+      return { body: saved.body, fetchedAt: savedAt };
+    }
+    throw e;
   }
 }
 const asList = <T,>(x: unknown): T[] => (Array.isArray(x) ? x : [x]) as T[];
@@ -28,14 +59,14 @@ const asList = <T,>(x: unknown): T[] => (Array.isArray(x) ? x : [x]) as T[];
 type HourlyResp = { hourly: Record<string, (number | null)[]> & { time: number[] } };
 
 /** Hourly wind (three models merged, best first) and waves at the given points. */
-export async function fetchStageForecast(pts: Loc[]): Promise<StageForecast> {
+export async function fetchStageForecast(pts: Loc[], maxAgeS = FRESH_S): Promise<StageForecast> {
   const vars = "wind_speed_10m,wind_gusts_10m,wind_direction_10m";
   const [wind, marine] = await Promise.all([
-    getJson(`https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=${vars}&models=${MODELS.join(",")}&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&forecast_days=${DAYS}`),
-    getJson(`https://marine-api.open-meteo.com/v1/marine?${coords(pts)}&hourly=wave_height&timeformat=unixtime&timezone=GMT&forecast_days=${DAYS}`).catch(() => null),
+    getJson(`https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=${vars}&models=${MODELS.join(",")}&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&forecast_days=${DAYS}`, maxAgeS),
+    getJson(`https://marine-api.open-meteo.com/v1/marine?${coords(pts)}&hourly=wave_height&timeformat=unixtime&timezone=GMT&forecast_days=${DAYS}`, maxAgeS).catch(() => null),
   ]);
-  const windL = asList<HourlyResp>(wind);
-  const marineL = marine ? asList<HourlyResp>(marine) : [];
+  const windL = asList<HourlyResp>(wind.body);
+  const marineL = marine ? asList<HourlyResp>(marine.body) : [];
   const times = windL[0].hourly.time;
   const points: PointSeries[] = pts.map((p, i) => {
     const h = windL[i].hourly;
@@ -49,7 +80,7 @@ export async function fetchStageForecast(pts: Loc[]): Promise<StageForecast> {
     const waveByTime = new Map<number, number | null>();
     const mh = marineL[i]?.hourly;
     if (mh) mh.time.forEach((t, k) => waveByTime.set(t, mh.wave_height[k]));
-    const s: PointSeries = { lat: p.lat, lon: p.lon, windKn: [], gustKn: [], dirDeg: [], waveM: [], spreadKn: [] };
+    const s: PointSeries = { lat: p.lat, lon: p.lon, windKn: [], gustKn: [], dirDeg: [], waveM: [], spreadKn: [], lowKn: [], highKn: [], byModel: Object.fromEntries(MODELS.map((m) => [MODEL_NAMES[m], h[`wind_speed_10m_${m}`] ?? []])) };
     times.forEach((t, k) => {
       const w = pick("wind_speed_10m", k);
       // Take direction and gusts from the same model as the wind when it has them.
@@ -61,10 +92,12 @@ export async function fetchStageForecast(pts: Loc[]): Promise<StageForecast> {
       s.gustKn.push(sameGust ?? pick("wind_gusts_10m", k)?.x ?? null);
       s.waveM.push(waveByTime.get(t) ?? null);
       s.spreadKn.push(all.length > 1 ? Math.max(...all) - Math.min(...all) : null);
+      s.lowKn!.push(all.length ? Math.min(...all) : null);
+      s.highKn!.push(all.length ? Math.max(...all) : null);
     });
     return s;
   });
-  return { times, points };
+  return { times, points, fetchedAt: Math.min(wind.fetchedAt, marine?.fetchedAt ?? Infinity) };
 }
 
 type DailyResp = {
@@ -76,9 +109,10 @@ type DailyResp = {
 export type HarbourDays = { timezone: string; offset: number; days: (DayInfo & { start: number })[] };
 
 /** Sunrise/sunset, temperature, UV and rain per local day at each harbour. */
-export async function fetchHarbourDays(pts: Loc[]): Promise<HarbourDays[]> {
-  const list = asList<DailyResp>(
-    await getJson(`https://api.open-meteo.com/v1/forecast?${coords(pts)}&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_sum&timezone=auto&timeformat=unixtime&forecast_days=${DAYS}`),
+export async function fetchHarbourDays(pts: Loc[], maxAgeS = FRESH_S): Promise<HarbourDays[]> {
+  // One request per harbour (not one for the list), so each harbour is saved once and shared by every page.
+  const list = await Promise.all(
+    pts.map(async (p) => asList<DailyResp>((await getJson(`https://api.open-meteo.com/v1/forecast?${coords([p])}&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_sum&timezone=auto&timeformat=unixtime&forecast_days=${DAYS}`, maxAgeS)).body)[0]),
   );
   return list.map((r) => ({
     timezone: r.timezone,
@@ -99,7 +133,7 @@ export async function fetchHarbourDays(pts: Loc[]): Promise<HarbourDays[]> {
 /** Wind on a regular grid for the map (flattened [time][row][col]; rows north→south). */
 export type WindGrid = { lats: number[]; lons: number[]; times: number[]; speed: number[]; dir: number[] };
 
-const GRID_MAX_POINTS = 56; // each point counts against the free quota; cached for an hour
+const GRID_MAX_POINTS = 56; // each point counts against the free quota; saved like the other forecasts
 
 export async function fetchWindGrid(bbox: { s: number; w: number; n: number; e: number }, from: number, to: number): Promise<WindGrid> {
   const k = Math.cos((((bbox.s + bbox.n) / 2) * Math.PI) / 180);
@@ -118,7 +152,7 @@ export async function fetchWindGrid(bbox: { s: number; w: number; n: number; e: 
   const url =
     `https://api.open-meteo.com/v1/forecast?${coords(pts)}&hourly=wind_speed_10m,wind_direction_10m&models=dmi_seamless` +
     `&wind_speed_unit=kn&timeformat=unixtime&timezone=GMT&start_hour=${hour(dayStart)}&end_hour=${hour(dayEnd)}`;
-  const list = asList<HourlyResp>(await getJson(url, 0, 3600));
+  const list = asList<HourlyResp>((await getJson(url)).body);
   const times = list[0].hourly.time;
   const speed: number[] = [];
   const dir: number[] = [];
