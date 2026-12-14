@@ -144,3 +144,11 @@ and cached forecasts are served while they refresh.
 ## Wind map: hour by hour
 
 `/weather/map` has a table with one row per hour of the passage. Each row shows the course to steer along the route, the wind (speed, gusts and where it comes from), the wind angle with the side it comes over, and the point of sail (upwind, close-hauled, beam reach, broad reach, running). It also shows the expected boat speed, or "motor". A small boat drawing shows where the wind comes from. Tap a row to move the map to that hour.
+
+## Login by code
+
+The login email holds a 6-digit code and a link. On the iPhone, email links always open in Safari, and Safari keeps a separate login from the app on the home screen. So the login page asks for the code, which works inside the home-screen app: iOS offers the code from Mail above the keyboard. The link still works for computers.
+
+- The address waiting for its code sits in an httpOnly cookie (`login_email`, 1 h, path `/login`).
+- Supabase settings, changed through the Management API: `mailer_otp_length` 6, and the magic-link template shows `{{ .Token }}` above the links. The code and the link are valid for 1 hour, and only the newest code counts.
+- Sessions in this project have no time limit and no inactivity timeout, and the cookie lasts about 400 days. So a device stays logged in until it logs out.
