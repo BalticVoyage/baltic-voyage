@@ -15,6 +15,9 @@ type Row = {
   done: boolean;
   notes: string[];
   manual: boolean;
+  /** Indicative arrival date (already formatted) and a fixed date that starts there. */
+  date?: string;
+  event?: string;
 };
 
 const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
@@ -32,6 +35,12 @@ export function StageList({ stages, isCrew, labels }: { stages: Row[]; isCrew: b
             <p className="truncate text-slate-800">
               {s.from} → <span className="font-medium">{s.to}</span>
             </p>
+            {(s.date || s.event) && (
+              <p className="text-xs text-slate-600">
+                {s.date && <span>≈ {s.date}</span>}
+                {s.event && <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 font-semibold text-violet-900">💍 {s.event}</span>}
+              </p>
+            )}
             <p className="text-xs text-slate-500">
               {s.nm.toFixed(0)} nm · {s.hours.toFixed(1)} {labels.hours}
               {s.status !== "ok" && (

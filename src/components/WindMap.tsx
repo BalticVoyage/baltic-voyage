@@ -2,12 +2,13 @@
 import { SCALE, windRgb as colour } from "@/lib/windColour";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
+import { compass, hourlyRows, pointOfSail, windSide, type PointOfSail } from "@/lib/pointOfSail";
 
 // Wind on the map like PredictWind/Windy: colour by speed, animated particles moving with the wind,
 // a time slider, and the boat at its simulated position along the planned route.
 
 export type WindGridData = { lats: number[]; lons: number[]; times: number[]; speed: number[]; dir: number[] };
-export type TraceData = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean };
+export type TraceData = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean; course: number; twd: number };
 export type WindMapLabels = {
   play: string;
   pause: string;
@@ -20,6 +21,16 @@ export type WindMapLabels = {
   inHarbour: string;
   arrived: string;
   legend: string;
+  hourly: string;
+  hourlyHint: string;
+  time: string;
+  course: string;
+  boatSpeed: string;
+  from: string;
+  motor: string;
+  starboard: string;
+  port: string;
+  points: Record<PointOfSail, string>;
 };
 
 const BASE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
@@ -335,12 +346,93 @@ export function WindMap({
           ) : pos.p ? (
             <>
               ⛵ {labels.boat} {pos.p.kn.toFixed(1)} kn {pos.p.motoring ? `(${labels.motoring})` : `(${labels.sailing})`} · {labels.wind} {pos.p.tws.toFixed(0)} kn,{" "}
-              {labels.gust} {pos.p.gust.toFixed(0)} kn · {labels.angle} {Math.round(pos.p.twa)}°
+              {labels.gust} {pos.p.gust.toFixed(0)} kn · {labels.angle} {Math.round(pos.p.twa)}° ({labels.points[pointOfSail(pos.p.twa)]})
             </>
           ) : null}
         </p>
       </div>
+      <HourlyTable
+        trace={trace}
+        departure={departure}
+        arrival={arrival}
+        offset={offset}
+        locale={locale}
+        labels={labels}
+        current={t}
+        onPick={(x) => {
+          setPlaying(false);
+          setT(Math.max(start, Math.min(end, Math.round(x / STEP_S) * STEP_S)));
+        }}
+      />
     </div>
+  );
+}
+
+/** Boat seen from above, bow up; the arrow shows where the wind comes from relative to the bow. */
+function WindGlyph({ course, twd }: { course: number; twd: number }) {
+  const rel = ((twd - course) % 360 + 360) % 360;
+  return (
+    <svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden className="shrink-0">
+      <path d="M0,-8 C4,-4 4,4 3,8 L-3,8 C-4,4 -4,-4 0,-8Z" fill="#e2e8f0" stroke="#475569" strokeWidth="1" />
+      <g transform={`rotate(${rel})`}>
+        <line x1="0" y1="-14" x2="0" y2="-9.5" stroke="#257de0" strokeWidth="2" />
+        <path d="M-2.6,-11 L0,-7.5 L2.6,-11Z" fill="#257de0" />
+      </g>
+    </svg>
+  );
+}
+
+function HourlyTable({ trace, departure, arrival, offset, locale, labels, current, onPick }: { trace: TraceData[]; departure: number; arrival: number; offset: number; locale: string; labels: WindMapLabels; current: number; onPick: (t: number) => void }) {
+  const rows = hourlyRows(trace, departure, arrival);
+  if (!rows.length) return null;
+  const hm = (unix: number) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date((unix + offset) * 1000));
+  const near = rows.reduce((b, r, i) => (Math.abs(r.at - current) < Math.abs(rows[b].at - current) ? i : b), 0);
+  return (
+    <section className="rounded-xl bg-white p-3 shadow-sm">
+      <h2 className="font-semibold text-slate-900">{labels.hourly}</h2>
+      <p className="text-xs text-slate-600">{labels.hourlyHint}</p>
+      <table className="mt-2 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-slate-500">
+            <th className="py-1 font-normal">{labels.time}</th>
+            <th className="font-normal">{labels.course}</th>
+            <th className="font-normal">{labels.wind}</th>
+            <th className="font-normal">{labels.angle}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const side = windSide(r.course, r.twd);
+            const pos = pointOfSail(r.twa);
+            return (
+              <tr key={r.at} onClick={() => onPick(r.at)} className={`cursor-pointer border-t border-slate-100 align-middle ${i === near && current >= departure && current <= arrival ? "bg-sky-50" : ""}`}>
+                <td className="py-1.5 pr-1 font-semibold tabular-nums text-slate-900">{hm(r.at)}</td>
+                <td className="pr-1">
+                  <span className="flex items-center gap-1">
+                    <WindGlyph course={r.course} twd={r.twd} />
+                    <span className="tabular-nums">
+                      {Math.round(r.course)}° <span className="text-xs text-slate-500">{compass(r.course)}</span>
+                    </span>
+                  </span>
+                </td>
+                <td className="pr-1 tabular-nums">
+                  {Math.round(r.tws)} kn <span className="text-xs text-slate-500">({Math.round(r.gust)})</span>
+                  <span className="block text-xs text-slate-500">
+                    {labels.from} {compass(r.twd)} {Math.round(r.twd)}°
+                  </span>
+                </td>
+                <td>
+                  <span className="font-semibold text-slate-900">{labels.points[pos]}</span>
+                  <span className="block text-xs text-slate-600">
+                    {Math.round(r.twa)}°{side ? ` ${side === "starboard" ? labels.starboard : labels.port}` : ""} · {r.motoring ? labels.motor : `${r.kn.toFixed(1)} kn`}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

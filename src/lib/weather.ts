@@ -69,7 +69,8 @@ export type Reason =
 export type Verdict = "go" | "caution" | "nogo" | "unknown";
 
 /** Where the boat is during a simulated passage (one point per step, at its middle). */
-export type TracePoint = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean };
+/** One step of a simulated passage. `course`: course over ground to sail (°); `twd`: where the wind comes from (°). */
+export type TracePoint = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean; course: number; twd: number };
 
 export type Run = {
   /** Only when simulate() is asked for it (map view). */
@@ -229,7 +230,7 @@ export function simulate(
       v += Math.cos(wx.dir * R) * s.nm;
     }
     const h = s.nm / kn;
-    trace?.push({ t: t + (h * 3600) / 2, lat: s.lat, lon: s.lon, kn, tws: wx.wind, twa, gust: wx.gust, motoring });
+    trace?.push({ t: t + (h * 3600) / 2, lat: s.lat, lon: s.lon, kn, tws: wx.wind, twa, gust: wx.gust, motoring, course: s.course, twd: wx.dir });
     if (motoring) motorH += h;
     t += h * 3600;
   }

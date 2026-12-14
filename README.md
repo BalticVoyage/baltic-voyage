@@ -134,3 +134,13 @@ and cached forecasts are served while they refresh.
 - `/expenses/export` gives a CSV that opens in Excel or Numbers.
 - Tables `expenses` and `expense_budgets` (migration 0014): only crew can read or write them. Family never sees the tab, and the page sends them back to the map.
 - **So far:** from the first day of the trip the page also compares what was spent up to today with what the budget allows by today. The daily categories share their budget evenly over the trip days, and one-off costs (flights, boat, insurance) count as planned up to their budget. A running-total chart shows both lines day by day, and each category bar has a mark for where it should be today. `?on=YYYY-MM-DD` looks at another day.
+
+## Fixed dates on the route (`/plan`)
+
+- Table `trip_events` (migration 0015): weddings and other fixed dates. `away` means everyone leaves the boat; `harbour` means someone stays aboard but the boat does not sail. Everyone can read them, and the crew adds or removes them on the plan page.
+- `src/lib/schedule.ts` works out a rough day-by-day schedule from the plan settings: one stage per sailing day, harbour days per week, the most sailing days in a row, the nights planned at a harbour, and no sailing on fixed dates. There is no weather in it. Once the trip has started it works from today and the next stage.
+- The plan page shows this as a timeline (sailing days, harbour days, fixed dates and the planned end), a card per fixed date with the harbour and the nearest airport (`src/lib/airports.ts`, straight-line distance), numbered pins on the map, and an approximate date on each stage.
+
+## Wind map: hour by hour
+
+`/weather/map` has a table with one row per hour of the passage. Each row shows the course to steer along the route, the wind (speed, gusts and where it comes from), the wind angle with the side it comes over, and the point of sail (upwind, close-hauled, beam reach, broad reach, running). It also shows the expected boat speed, or "motor". A small boat drawing shows where the wind comes from. Tap a row to move the map to that hour.

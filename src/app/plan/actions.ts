@@ -32,3 +32,24 @@ export async function makeActive(planId: string) {
   revalidatePath("/plan");
   revalidatePath("/");
 }
+
+const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Fixed dates (weddings, visits): the boat waits in harbour. Crew only (row level security). */
+export async function addTripEvent(formData: FormData) {
+  const title = String(formData.get("title") ?? "").trim().slice(0, 80);
+  const starts = String(formData.get("starts") ?? "");
+  const ends = String(formData.get("ends") ?? "") || starts;
+  const kind = formData.get("kind") === "harbour" ? "harbour" : "away";
+  const destination = String(formData.get("destination") ?? "").trim().slice(0, 80) || null;
+  if (!title || !isDay(starts) || !isDay(ends) || ends < starts) return;
+  const supabase = await createClient();
+  await supabase.from("trip_events").insert({ title, starts, ends, kind, destination });
+  revalidatePath("/plan");
+}
+
+export async function deleteTripEvent(formData: FormData) {
+  const supabase = await createClient();
+  await supabase.from("trip_events").delete().eq("id", String(formData.get("id") ?? ""));
+  revalidatePath("/plan");
+}

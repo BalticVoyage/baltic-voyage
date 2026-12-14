@@ -62,6 +62,16 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
               inHarbour: t.inHarbour,
               arrived: t.arrived,
               legend: t.windLegend,
+              hourly: t.hourlyTitle,
+              hourlyHint: t.hourlyHint,
+              time: t.timeWord,
+              course: t.courseWord,
+              boatSpeed: t.boatSpeed,
+              from: t.windFrom,
+              motor: t.motorWord,
+              starboard: t.starboardTack,
+              port: t.portTack,
+              points: { beat: t.posBeat, closeHauled: t.posCloseHauled, beamReach: t.posBeamReach, broadReach: t.posBroadReach, run: t.posRun },
             }}
           />
         ) : !inReach ? (

@@ -10,6 +10,8 @@ import { buildStages, progressAlongRoute, summarise, type PlanSummary } from "@/
 import { StageList } from "@/components/plan/StageList";
 import { SettingsForm } from "@/components/plan/SettingsForm";
 import { MakeActiveButton } from "@/components/plan/MakeActiveButton";
+import { FixedDates } from "@/components/plan/FixedDates";
+import { indicativeSchedule, type TripEvent } from "@/lib/schedule";
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   const { plan: planParam } = await searchParams;
@@ -19,11 +21,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const { data: me } = await supabase.from("profiles").select("role").eq("id", auth.user?.id ?? "").maybeSingle();
   const isCrew = me?.role === "crew";
 
-  const [settings, plans, trackRes] = await Promise.all([
+  const [settings, plans, trackRes, eventsRes] = await Promise.all([
     loadSettings(supabase),
     loadPlans(supabase),
     supabase.rpc("track_points", { p_bucket_minutes: 30 }),
+    supabase.from("trip_events").select("id, title, starts, ends, kind, destination").order("starts"),
   ]);
+  const events = (eventsRes.data ?? []) as TripEvent[];
   if (!settings || plans.length === 0) {
     return (
       <main className="flex min-h-dvh flex-col">
@@ -42,6 +46,21 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   });
   const selected = computed.find((c) => c.plan.id === planParam) ?? computed.find((c) => c.plan.isActive) ?? computed[0];
   const routes = computed.map((c) => toMapRoute(c.plan, c === selected, c === selected ? warningSpots(c.plan.waypoints, t) : []));
+  // Indicative dates from the plan settings: from the start, or from today and the next stage once under way.
+  const todayDay = now.toISOString().slice(0, 10);
+  const underway = todayDay > settings.startDate;
+  const nextStage = selected.stages.findIndex((st) => st.endNm > selected.summary.progressNm + 1);
+  const schedule = indicativeSchedule(selected.stages, settings, events, underway ? todayDay : settings.startDate, underway ? Math.max(0, nextStage) : 0);
+  const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const sortedEvents = [...events].sort((a, b) => a.starts.localeCompare(b.starts));
+  const pins = schedule.events.map((p) => ({
+    lat: p.at.lat,
+    lon: p.at.lon,
+    label: `${sortedEvents.findIndex((e) => e.id === p.event.id) + 1} 💍`,
+    text: `${p.event.title}: ${shortDay(p.event.starts)} – ${shortDay(p.event.ends)} · ${p.at.name}`,
+  }));
+  const eventAtStage = new Map<number, string>();
+  for (const p of schedule.events) if (p.stagesDone > 0) eventAtStage.set(p.stagesDone - 1, p.event.title);
   const daysToStart = Math.ceil((Date.parse(`${settings.startDate}T00:00:00Z`) - now.getTime()) / 86_400_000);
 
   return (
@@ -71,13 +90,26 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </div>
 
         <div className="relative h-[45vh] overflow-hidden rounded-xl shadow-sm">
-          <VoyageMap track={track} routes={routes} fit="routes" />
+          <VoyageMap track={track} routes={routes} fit="routes" pins={pins} />
         </div>
         <p className="text-xs text-slate-500">{t.routedNote}</p>
         {selected.plan.description && <p className="text-sm text-slate-700">{selected.plan.description}</p>}
         {isCrew && !selected.plan.isActive && <MakeActiveButton planId={selected.plan.id} label={t.makeActive} />}
 
         <SummaryCards s={selected.summary} t={t} daysToStart={daysToStart} />
+
+        <FixedDates
+          schedule={schedule}
+          events={events}
+          start={settings.startDate}
+          end={settings.endDate}
+          color={selected.plan.color}
+          stagesTotal={selected.stages.length}
+          settings={settings}
+          isCrew={isCrew}
+          locale={locale}
+          t={t}
+        />
 
         <section>
           <h2 className="mb-2 text-lg font-semibold text-sky-950">{t.stagesTitle}</h2>
@@ -95,6 +127,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               done: st.endNm <= selected.summary.progressNm + 1,
               notes: mergeNotes(st.notes).map((n) => noteText(n, t)),
               manual: st.manual,
+              date: schedule.arrivals[st.index] ? shortDay(schedule.arrivals[st.index]!) : undefined,
+              event: eventAtStage.get(st.index),
             }))}
             isCrew={isCrew}
             labels={{ longDay: t.longDay, overMax: t.overMax, hours: t.hours, stayNights: t.stayNights, notRouted: t.notRouted }}

@@ -23,7 +23,10 @@ const HOME: [number, number] = [12.42, 55.63]; // Brøndby Havn
 // Worker file copied to public/ at build time (scripts/copy-maplibre-worker.mjs).
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
-export function VoyageMap({ track, routes = [], fit = "track" }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes" }) {
+/** Labelled markers on the map, e.g. where the boat is expected to be for a fixed date. */
+export type MapPin = { lat: number; lon: number; label: string; text: string };
+
+export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes"; pins?: MapPin[] }) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -118,6 +121,17 @@ export function VoyageMap({ track, routes = [], fit = "track" }: { track: TrackP
         el.className = "h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow";
         new maplibregl.Marker({ element: el }).setLngLat(last).addTo(map);
       }
+      for (const p of pins) {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "rounded-full border-2 border-white bg-violet-700 px-2 py-0.5 text-xs font-semibold text-white shadow";
+        el.textContent = p.label;
+        el.setAttribute("aria-label", p.text);
+        new maplibregl.Marker({ element: el, anchor: "bottom" })
+          .setLngLat([p.lon, p.lat])
+          .setPopup(new maplibregl.Popup({ closeButton: false, offset: 18, maxWidth: "260px" }).setText(p.text))
+          .addTo(map);
+      }
       const fitCoords = fit === "routes" && routes.length ? routes.flatMap((r) => r.coords) : coords;
       if (fitCoords.length > 1) {
         const bounds = fitCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(fitCoords[0], fitCoords[0]));
@@ -125,7 +139,7 @@ export function VoyageMap({ track, routes = [], fit = "track" }: { track: TrackP
       }
     });
     return () => map.remove();
-  }, [track, routes, fit]);
+  }, [track, routes, fit, pins]);
 
   // MapLibre's CSS makes its container position:relative, so size it inside a positioned wrapper.
   return (
