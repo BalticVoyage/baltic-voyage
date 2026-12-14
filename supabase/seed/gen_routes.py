@@ -1,4 +1,6 @@
 # Generates supabase/seed/routes.sql: two rough plans for the Baltic loop.
+# NOTE: written clockwise. The live routes were turned counter-clockwise afterwards with
+# reverse_routes.sql (Dec 2026); run that again after regenerating and routing.
 # H = harbour (overnight), T = turn point. Mode = how the leg INTO the point is travelled.
 H, T = "harbour", "turn"
 S, M, C = "sail", "motor", "canal"

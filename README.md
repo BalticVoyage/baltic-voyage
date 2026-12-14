@@ -77,6 +77,10 @@ For local testing without quota: `OPEN_METEO_FAKE=1 npm run dev` (made-up data, 
 rules in `src/lib/alerts.ts`: a planned day changing Good/Possible/Stay, wind or gusts changing by 5 kn or more
 (each change once), and an optional morning summary after 07:00.
 
+## Direction of the routes
+
+Both routes run counter-clockwise: out along the south (Germany and Poland, or Bornholm, Öland and Gotland), north to Estonia and Helsinki, back over the Finnish archipelago, Åland, Stockholm, the Göta Canal and the Swedish west coast. With the prevailing south-westerly to westerly winds of the Baltic summer that keeps most long open legs on a reach or downwind, and leaves the sheltered archipelagos and the canal for the end of the season. The seed scripts write the routes clockwise; `supabase/seed/reverse_routes.sql` turns them around (it moves each leg's mode, source and notes to the other end of the leg and keeps a copy of the old order in `app_state.routes_clockwise_backup`).
+
 ## Routes around land and shallows (`supabase/seed/route_auto.py`)
 
 The stops of both plans live in `supabase/seed/gen_routes.py`. `route_auto.py` routes every sailing leg on the
