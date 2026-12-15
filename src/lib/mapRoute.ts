@@ -15,12 +15,15 @@ function unroutedLegs(pts: Waypoint[]): [number, number][][] {
   return legs;
 }
 
+/** On the chart our course is magenta; another route we could take is a quiet grey-blue. */
+export const routeColour = (active: boolean) => (active ? "#a3176b" : "#7a93b0");
+
 // Shared by server pages: turns a plan into what the map draws.
 export function toMapRoute(p: PlanLike, active = p.isActive, warnings: MapRoute["warnings"] = []): MapRoute {
   const pts = [...p.waypoints].sort((a, b) => a.seq - b.seq);
   return {
     id: p.id,
-    color: p.color,
+    color: routeColour(active),
     active,
     coords: pts.map((w) => [w.lon, w.lat]),
     harbours: pts.filter((w) => w.kind === "harbour").map((w) => ({ name: w.name, lat: w.lat, lon: w.lon })),

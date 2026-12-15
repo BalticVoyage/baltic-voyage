@@ -7,8 +7,8 @@ type Labels = { spent: string; planned: string; before: string; table: string; d
 const W = 320;
 const H = 150;
 const PAD = { l: 44, r: 8, t: 10, b: 22 };
-const SPENT = "#257de0";
-const PLANNED = "#7a7a7a";
+const SPENT = "#a3176b";
+const PLANNED = "#7a93b0";
 
 /** Running total spent against the running budget, one point per trip day. Hover or tap for the numbers. */
 export function RunningChart({ series, locale, labels }: { series: Point[]; locale: string; labels: Labels }) {
@@ -57,17 +57,17 @@ export function RunningChart({ series, locale, labels }: { series: Point[]; loca
         >
           {ticks.map((v) => (
             <g key={v}>
-              <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#e5e7eb" strokeWidth="1" />
-              <text x={PAD.l - 4} y={y(v) + 3} textAnchor="end" fontSize="9" fill="#64748b">
+              <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#e3eaf1" strokeWidth="1" />
+              <text x={PAD.l - 4} y={y(v) + 3} textAnchor="end" fontSize="9" fill="#4a5d78">
                 {eur(v)}
               </text>
             </g>
           ))}
-          <text x={PAD.l} y={H - 6} fontSize="9" fill="#64748b">
+          <text x={PAD.l} y={H - 6} fontSize="9" fill="#4a5d78">
             {date(0)}
           </text>
           {n > 1 && (
-            <text x={W - PAD.r} y={H - 6} textAnchor="end" fontSize="9" fill="#64748b">
+            <text x={W - PAD.r} y={H - 6} textAnchor="end" fontSize="9" fill="#4a5d78">
               {date(n - 1)}
             </text>
           )}
@@ -75,7 +75,7 @@ export function RunningChart({ series, locale, labels }: { series: Point[]; loca
           <path d={line("spent")} fill="none" stroke={SPENT} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           {h && hover != null && (
             <g>
-              <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="#94a3b8" strokeWidth="1" />
+              <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="#8a9ab0" strokeWidth="1" />
               <circle cx={x(hover)} cy={y(h.planned)} r="4" fill={PLANNED} stroke="#fff" strokeWidth="2" />
               <circle cx={x(hover)} cy={y(h.spent)} r="4" fill={SPENT} stroke="#fff" strokeWidth="2" />
             </g>

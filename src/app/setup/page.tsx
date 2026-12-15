@@ -40,7 +40,7 @@ export default async function SetupPage() {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="with-tabs flex min-h-dvh flex-col">
       <Header t={t} locale={locale} active="map" />
       <div className="mx-auto w-full max-w-2xl space-y-4 p-4">
         <h1 className="text-xl font-semibold text-sky-950">Overland</h1>

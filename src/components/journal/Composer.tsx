@@ -91,7 +91,7 @@ export function Composer({ labels, day }: { labels: Labels; day?: string }) {
 
   const busy = progress !== null;
   return (
-    <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+    <div className="space-y-3 rounded-2xl bg-white p-4 border border-rule">
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
@@ -145,7 +145,7 @@ export function Composer({ labels, day }: { labels: Labels; day?: string }) {
       <button
         onClick={publish}
         disabled={busy || (!body.trim() && picked.length === 0)}
-        className="w-full rounded-lg bg-sky-800 py-2.5 font-medium text-white disabled:opacity-40"
+        className="min-h-[52px] w-full rounded-[14px] bg-magenta font-bold text-white disabled:opacity-40"
       >
         {progress ?? labels.publish}
       </button>

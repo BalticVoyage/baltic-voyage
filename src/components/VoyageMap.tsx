@@ -54,7 +54,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
             type: "line",
             source: `route-${r.id}`,
             layout: { "line-join": "round" },
-            paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.8 : 0.5, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
+            paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.5 : 0.6, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
           });
           if (r.unrouted?.length) {
             map.addSource(`unrouted-${r.id}`, {
@@ -113,7 +113,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
           type: "line",
           source: "track",
           layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": "#dc2626", "line-width": 3 },
+          paint: { "line-color": "#a3176b", "line-width": 3.5 },
         });
 
         const last = coords.at(-1);

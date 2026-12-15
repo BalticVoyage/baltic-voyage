@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const askCode = Boolean(sent && pending);
   return (
     <main className="flex min-h-dvh items-center justify-center bg-sky-50 p-6">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-sm">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-6 border border-rule">
         <div className="mb-4 flex justify-end">
           <LanguageSwitcher current={locale} />
         </div>

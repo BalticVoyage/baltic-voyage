@@ -59,7 +59,7 @@ export function SettingsForm({ settings, locale, labels }: { settings: FullSetti
   const set = (k: keyof FullSettings, v: unknown) => setValues({ ...values, [k]: v });
 
   return (
-    <details className="rounded-xl bg-white p-3 shadow-sm">
+    <details className="rounded-2xl bg-white p-3 border border-rule">
       <summary className="cursor-pointer font-semibold text-sky-950">⚙️ {labels.title}</summary>
       <form
         className="mt-3 space-y-4"
@@ -98,7 +98,7 @@ export function SettingsForm({ settings, locale, labels }: { settings: FullSetti
           </fieldset>
         ))}
         <div className="flex items-center gap-3">
-          <button disabled={pending} className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          <button disabled={pending} className="min-h-12 rounded-[14px] bg-magenta px-5 font-bold text-white disabled:opacity-50">
             {labels.save}
           </button>
           {msg && <span className="text-sm text-slate-600">{msg}</span>}

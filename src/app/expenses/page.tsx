@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
+import { CrewTabs } from "@/components/CrewTabs";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
 import { CATEGORIES, ONE_OFF, summarise, toDate, type Category, type Expense } from "@/lib/expenses";
 import { RunningChart } from "@/components/expenses/RunningChart";
@@ -41,55 +42,49 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const byDay = new Map<string, Expense[]>();
   for (const e of shown) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e]);
   const pct = (a: number, b: number) => (b > 0 ? Math.min(100, (a / b) * 100) : a > 0 ? 100 : 0);
-  const over = s.spent > s.budget;
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-100">
-      <Header t={t} locale={locale} active="expenses" />
-      <div className="mx-auto w-full max-w-2xl space-y-3 p-3 pb-16">
-        <section className="space-y-2 rounded-xl bg-sky-900 p-4 text-white">
-          <p className="text-xs text-sky-100">{t.crewOnlyCosts}</p>
-          <h1 className="text-2xl font-semibold">{t.costsTitle}</h1>
-          <p className="text-3xl font-bold">
-            {eur(s.spent)} <span className="text-base font-normal text-sky-100">{t.ofBudget.replace("{b}", eur(s.budget))}</span>
+    <main className="with-tabs flex min-h-dvh flex-col bg-white">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-5 pt-4 pb-6">
+        <CrewTabs t={t} active="costs" />
+        <header>
+          <p className="text-[13px] text-muted">
+            {sofar ? t.dayNofM.replace("{n}", String(s.daysSoFar)).replace("{m}", String(s.tripDays)) : t.crewOnlyCosts}
           </p>
-          <div className="h-3 overflow-hidden rounded-full bg-sky-950" role="img" aria-label={`${Math.round(pct(s.spent, s.budget))} %`}>
-            <div className="h-full rounded-full" style={{ width: `${pct(s.spent, s.budget)}%`, background: over ? "#f0913a" : "#74c365" }} />
-          </div>
-          <p className="text-sm text-sky-100">
+          <h1 className="mt-0.5 font-sans text-[44px] leading-[1.05] font-bold">{eur(sofar ? sofar.spent : s.spent)}</h1>
+          <p className="mt-1 text-[15px]">{sofar ? t.spentVsPlanned.replace("{b}", eur(sofar.planned)) : t.ofBudget.replace("{b}", eur(s.budget))}</p>
+          <p className="mt-1 text-sm text-muted">
             {s.perDay != null && s.projected != null
               ? t.paceLine.replace("{day}", eur(s.perDay)).replace("{total}", eur(s.projected)).replace("{n}", String(s.daysSoFar))
               : t.paceBefore.replace("{n}", String(list.length))}
           </p>
-        </section>
+        </header>
 
-        <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm" aria-labelledby="sofar">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 id="sofar" className="font-semibold text-slate-900">
+        <section className="flex flex-col gap-2" aria-labelledby="sofar">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="sofar" className="text-[22px] font-semibold">
               {sofar ? t.soFarTitle.replace("{n}", String(s.daysSoFar)).replace("{total}", String(s.tripDays)) : t.soFarBefore}
             </h2>
-            <form className="flex items-center gap-1 text-xs text-slate-600">
-              {cat && <input type="hidden" name="cat" value={cat} />}
-              <label htmlFor="on">{t.asOfWord}</label>
-              <input id="on" type="date" name="on" defaultValue={asOf} className="min-h-9 rounded-md border border-slate-300 px-1" />
-              <button className="min-h-9 rounded-md bg-slate-100 px-2 font-semibold text-sky-900">{t.showWord}</button>
-            </form>
+            {sofar && (
+              <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold whitespace-nowrap ${diff > 0 ? "bg-caution-pale text-caution" : "bg-go-pale text-go"}`}>
+                {(diff > 0 ? t.overSoFar : t.underSoFar).replace("{x}", eur(Math.abs(diff)))}
+              </span>
+            )}
           </div>
           {sofar ? (
             <>
-              <p className="text-sm text-slate-700">
-                <span className="text-xl font-bold text-slate-900">{eur(sofar.spent)}</span> {t.spentVsPlanned.replace("{b}", eur(sofar.planned))}
-              </p>
-              <p className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-semibold ${diff > 0 ? "bg-orange-50 text-orange-900" : "bg-green-50 text-green-900"}`}>
-                <span aria-hidden>{diff > 0 ? "▲" : "▼"}</span>
-                {(diff > 0 ? t.overSoFar : t.underSoFar).replace("{x}", eur(Math.abs(diff)))}
-              </p>
               <RunningChart series={sofar.series} locale={locale} labels={{ spent: t.spentWord, planned: t.budgetSoFar, before: t.beforeTrip, table: t.showTable, day: t.dateWord }} />
-              <p className="text-xs text-slate-600">{t.soFarHow}</p>
+              <p className="text-xs text-muted">{t.soFarHow}</p>
             </>
           ) : (
-            <p className="text-sm text-slate-600">{t.soFarLater.replace("{date}", new Date(`${start}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" }))}</p>
+            <p className="text-sm text-muted">{t.soFarLater.replace("{date}", new Date(`${start}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" }))}</p>
           )}
+          <form className="flex items-center gap-1.5 text-xs text-muted">
+            {cat && <input type="hidden" name="cat" value={cat} />}
+            <label htmlFor="on">{t.asOfWord}</label>
+            <input id="on" type="date" name="on" defaultValue={asOf} className="min-h-9 rounded-lg border border-rule px-1.5" />
+            <button className="min-h-9 rounded-lg border border-rule px-3 font-bold text-ink">{t.showWord}</button>
+          </form>
         </section>
 
         <ExpenseForm
@@ -113,45 +108,51 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             error: t.error,
           }}
         />
-        <p className="px-1 text-xs text-slate-600">
+        <p className="-mt-2 text-xs text-muted">
           {fx.fallback ? t.ratesFallback : t.ratesNote.replace("{date}", fx.date ?? "?")} {t.ratesKept}
         </p>
 
-        <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm">
-          <h2 className="font-semibold text-slate-900">{t.byCategory}</h2>
-          <ul className="space-y-1">
-            {s.byCategory.map((c) => (
-              <li key={c.category}>
-                <Link href={cat === c.category ? "/expenses" : `/expenses?cat=${c.category}#list`} aria-current={cat === c.category ? "true" : undefined} className={`block rounded-lg px-2 py-1.5 ${cat === c.category ? "bg-sky-50 ring-2 ring-sky-900" : "hover:bg-slate-50"}`}>
-                  <span className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="font-semibold text-slate-900">{t[CAT_KEY[c.category]]}</span>
-                    <span className="text-slate-700">
-                      {eur(c.eur)} <span className="text-slate-500">/ {eur(c.budget)}</span>
+        <section>
+          <h2 className="mb-1.5 text-[22px] font-semibold">{t.byCategory}</h2>
+          <ul>
+            {s.byCategory.map((c) => {
+              const sf = sofar && !ONE_OFF.includes(c.category) && c.budget > 0 ? sofar.byCategory[c.category]! : null;
+              const ahead = sf ? sf.spent > sf.planned : c.eur > c.budget;
+              return (
+                <li key={c.category} className="border-t border-hair">
+                  <Link
+                    href={cat === c.category ? "/expenses" : `/expenses?cat=${c.category}#list`}
+                    aria-current={cat === c.category ? "true" : undefined}
+                    className={`block py-2.5 ${cat === c.category ? "-mx-2 rounded-xl bg-mist px-2" : ""}`}
+                  >
+                    <span className="flex items-baseline justify-between gap-2 text-[15px]">
+                      <span className="font-bold">{t[CAT_KEY[c.category]]}</span>
+                      <span>
+                        {eur(c.eur)} <span className="text-muted">/ {eur(c.budget)}</span>
+                      </span>
                     </span>
-                  </span>
-                  <span className="relative mt-1 block h-2 rounded-full bg-slate-100">
-                    <span className="block h-full rounded-full" style={{ width: `${pct(c.eur, c.budget)}%`, background: c.eur > c.budget ? "#dd4f3a" : "#0b4f6c" }} />
-                    {sofar && !ONE_OFF.includes(c.category) && c.budget > 0 && (
-                      <span className="absolute -top-1 block h-4 w-0.5 rounded bg-slate-900" style={{ left: `calc(${pct(sofar.byCategory[c.category]!.planned, c.budget)}% - 1px)` }} aria-hidden />
+                    <span className="relative mt-1.5 block h-2 rounded bg-rest-pale">
+                      <span className="block h-full rounded" style={{ width: `${pct(c.eur, c.budget)}%`, background: ahead ? "#a3176b" : "#7a93b0" }} />
+                      {sf && <span className="absolute -top-1 block h-4 w-0.5 bg-ink" style={{ left: `calc(${pct(sf.planned, c.budget)}% - 1px)` }} aria-hidden />}
+                    </span>
+                    {sf && (
+                      <span className={`mt-1 block text-[13px] ${sf.spent > sf.planned ? "text-magenta-dark" : "text-muted"}`}>
+                        {t.catSoFar.replace("{b}", eur(sf.planned))}
+                        {sf.spent > sf.planned && `. ${t.overSoFar.replace("{x}", eur(sf.spent - sf.planned))}`}
+                      </span>
                     )}
-                  </span>
-                  {sofar && !ONE_OFF.includes(c.category) && c.budget > 0 && (
-                    <span className="mt-0.5 block text-xs text-slate-600">
-                      {t.catSoFar.replace("{b}", eur(sofar.byCategory[c.category]!.planned))}
-                      {sofar.byCategory[c.category]!.spent > sofar.byCategory[c.category]!.planned && <span className="font-semibold text-orange-900"> · {t.overSoFar.replace("{x}", eur(sofar.byCategory[c.category]!.spent - sofar.byCategory[c.category]!.planned))}</span>}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
 
-        <section id="list" className="scroll-mt-3 rounded-xl bg-white p-4 shadow-sm">
+        <section id="list" className="scroll-mt-3">
           <div className="flex items-baseline justify-between gap-2 pb-1">
-            <h2 className="font-semibold text-slate-900">{cat ? t[CAT_KEY[cat]] : t.allExpenses}</h2>
+            <h2 className="text-[22px] font-semibold">{cat ? t[CAT_KEY[cat]] : t.allExpenses}</h2>
             {cat && (
-              <Link href="/expenses#list" className="text-sm text-sky-800 underline">
+              <Link href="/expenses#list" className="text-sm font-bold">
                 {t.showAll}
               </Link>
             )}
@@ -187,25 +188,26 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           ))}
         </section>
 
-        <details className="rounded-xl bg-white p-4 shadow-sm">
-          <summary className="min-h-8 cursor-pointer font-semibold text-slate-900">{t.changeBudget}</summary>
-          <form action={saveBudgets} className="mt-3 space-y-2">
+        <details className="rounded-2xl border border-rule px-4">
+          <summary className="flex min-h-12 cursor-pointer items-center font-bold">{t.changeBudget}</summary>
+          <form action={saveBudgets} className="space-y-2 pb-4">
             <div className="grid grid-cols-2 gap-2">
               {CATEGORIES.map((c) => (
                 <label key={c} className="text-sm">
                   <span className="block text-xs text-slate-600">{t[CAT_KEY[c]]} (€)</span>
-                  <input name={c} inputMode="decimal" defaultValue={String(budgets[c] ?? 0)} className="min-h-11 w-full rounded-lg border border-slate-300 px-2" />
+                  <input name={c} inputMode="decimal" defaultValue={String(budgets[c] ?? 0)} className="min-h-11 w-full rounded-xl border border-rule px-3" />
                 </label>
               ))}
             </div>
-            <button className="min-h-11 w-full rounded-lg bg-sky-900 font-semibold text-white">{t.save}</button>
+            <button className="min-h-12 w-full rounded-[14px] bg-ink font-bold text-white">{t.save}</button>
           </form>
         </details>
 
-        <a href="/expenses/export" className="block text-center text-sm font-semibold text-sky-800 underline">
+        <a href="/expenses/export" className="block text-center text-sm font-bold">
           {t.exportCsv}
         </a>
       </div>
+      <Header t={t} locale={locale} active="expenses" />
     </main>
   );
 }

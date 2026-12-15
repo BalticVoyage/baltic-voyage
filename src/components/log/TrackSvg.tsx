@@ -1,4 +1,4 @@
-// A small drawing of a day's track: orange on the water, dashed blue on land. No map tiles, so it
+// A small drawing of a day's track: magenta on the water (our course on the chart), dashed ink on land. No map tiles, so it
 // loads instantly in long lists.
 type Track = { sea: [number, number][][]; land: [number, number][][] } | null;
 
@@ -24,16 +24,16 @@ export function TrackSvg({ track, height = 120, label }: { track: Track; height?
   const ends = sea.length ? [sea[0][0], sea[sea.length - 1][sea[sea.length - 1].length - 1]] : [];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" style={{ height: "auto", maxHeight: H }} role="img" aria-label={label}>
-      <rect width={W} height={H} fill="#d9ebf2" />
+      <rect width={W} height={H} fill="#f2f7fa" />
       {(track?.land ?? []).map((l, i) => (
-        <path key={`l${i}`} d={path(l)} fill="none" stroke="#0b4f6c" strokeWidth={2.5} strokeDasharray="3 6" strokeLinecap="round" strokeLinejoin="round" />
+        <path key={`l${i}`} d={path(l)} fill="none" stroke="#13294b" strokeWidth={2.5} strokeDasharray="3 6" strokeLinecap="round" strokeLinejoin="round" />
       ))}
       {sea.map((l, i) => (
-        <path key={`s${i}`} d={path(l)} fill="none" stroke="#e0703a" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+        <path key={`s${i}`} d={path(l)} fill="none" stroke="#a3176b" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       ))}
       {ends.map((p, i) => {
         const [x, y] = xy(p).split(",");
-        return <circle key={i} cx={x} cy={y} r={5.5} fill="#0b4f6c" stroke="#fff" strokeWidth={2} />;
+        return <circle key={i} cx={x} cy={y} r={5.5} fill="#13294b" stroke="#fff" strokeWidth={2} />;
       })}
     </svg>
   );

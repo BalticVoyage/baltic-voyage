@@ -4,16 +4,16 @@ import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
 import type { Confidence } from "@/lib/planner";
 
 export const VERDICT: Record<Verdict, { cls: string; solid: string; pale: string; ink: string; key: "verdictGo" | "verdictCaution" | "verdictNogo" | "verdictUnknown" }> = {
-  go: { cls: "bg-emerald-100 text-emerald-900", solid: "#1f8a4c", pale: "#dcefe3", ink: "#14512e", key: "verdictGo" },
-  caution: { cls: "bg-amber-100 text-amber-900", solid: "#b86e00", pale: "#f8e7c2", ink: "#6b4500", key: "verdictCaution" },
-  nogo: { cls: "bg-red-100 text-red-900", solid: "#c2412d", pale: "#f6d6cf", ink: "#7d2617", key: "verdictNogo" },
-  unknown: { cls: "bg-slate-100 text-slate-600", solid: "#64748b", pale: "#f1f5f9", ink: "#475569", key: "verdictUnknown" },
+  go: { cls: "bg-go-pale text-go", solid: "#1f7a63", pale: "#e3f1ec", ink: "#155c4c", key: "verdictGo" },
+  caution: { cls: "bg-caution-pale text-caution", solid: "#a86d0a", pale: "#fbf0d9", ink: "#7a4e00", key: "verdictCaution" },
+  nogo: { cls: "bg-nogo-pale text-nogo", solid: "#b23a2a", pale: "#fbe4e1", ink: "#8e1b12", key: "verdictNogo" },
+  unknown: { cls: "bg-rest-pale text-muted", solid: "#4a5d78", pale: "#eef1f5", ink: "#4a5d78", key: "verdictUnknown" },
 };
 
 export const CONF: Record<Confidence, { n: number; colour: string; key: "confHigh" | "confMedium" | "confLow" | "confUnknown" }> = {
-  high: { n: 3, colour: "#1f8a4c", key: "confHigh" },
-  medium: { n: 2, colour: "#b86e00", key: "confMedium" },
-  low: { n: 1, colour: "#c2412d", key: "confLow" },
+  high: { n: 3, colour: "#1f7a63", key: "confHigh" },
+  medium: { n: 2, colour: "#a86d0a", key: "confMedium" },
+  low: { n: 1, colour: "#b23a2a", key: "confLow" },
   unknown: { n: 0, colour: "#94a3b8", key: "confUnknown" },
 };
 
@@ -69,24 +69,24 @@ export function windText(r: Run, t: Messages, locale: Locale) {
 
 export function WeatherTabs({ t, active, day }: { t: Messages; active: "plan" | "our" | "day"; day?: string }) {
   const tabs = [
-    { id: "plan", href: "/weather/plan", label: `1 · ${t.wTabPlan}` },
-    { id: "our", href: "/weather", label: `2 · ${t.wTabOurPlan}` },
-    { id: "day", href: day ?? null, label: `3 · ${t.wTabDay}` },
+    { id: "plan", href: "/weather/plan", label: t.wTabPlan },
+    { id: "our", href: "/weather", label: t.wTabOurPlan },
+    { id: "day", href: day ?? null, label: t.wTabDay },
   ] as const;
   return (
-    <nav className="flex gap-1 rounded-xl bg-sky-950 p-1 text-sm" aria-label={t.weatherTitle}>
+    <nav className="flex self-start rounded-full border border-rule p-[3px] text-sm" aria-label={t.weatherTitle}>
       {tabs.map((x) =>
         x.href ? (
           <Link
             key={x.id}
             href={x.href}
             aria-current={active === x.id ? "page" : undefined}
-            className={`flex min-h-11 flex-1 items-center justify-center rounded-lg font-medium ${active === x.id ? "bg-white text-sky-950" : "text-sky-100"}`}
+            className={`flex min-h-9 items-center rounded-full px-4 ${active === x.id ? "bg-ink font-bold text-white" : "text-ink"}`}
           >
             {x.label}
           </Link>
         ) : (
-          <span key={x.id} className="flex min-h-11 flex-1 items-center justify-center rounded-lg text-sky-100/50">
+          <span key={x.id} className="flex min-h-9 items-center px-4 text-muted/60">
             {x.label}
           </span>
         ),
@@ -99,5 +99,11 @@ export function WeatherTabs({ t, active, day }: { t: Messages; active: "plan" | 
 export function AsOf({ at, stale, t, locale }: { at: number | null; stale?: boolean; t: Messages; locale: Locale }) {
   if (!at) return null;
   const time = new Date(at * 1000).toLocaleString(locale, { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" });
-  return <p className={`text-xs ${stale ? "text-amber-800" : "text-slate-500"}`}>{t.forecastAsOf.replace("{time}", time)}</p>;
+  return <p className={`text-[13px] ${stale ? "text-caution" : "text-muted"}`}>{t.forecastAsOf.replace("{time}", time)}</p>;
+}
+
+/** Small rounded verdict label, as on the chart boards. */
+export function Pill({ tone, children }: { tone: "go" | "caution" | "nogo" | "rest" | "plum"; children: React.ReactNode }) {
+  const cls = { go: "bg-go-pale text-go", caution: "bg-caution-pale text-caution", nogo: "bg-nogo-pale text-nogo", rest: "bg-rest-pale text-ink", plum: "bg-plum text-white" }[tone];
+  return <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold whitespace-nowrap ${cls}`}>{children}</span>;
 }

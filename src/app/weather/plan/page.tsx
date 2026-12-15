@@ -4,9 +4,9 @@ import { getMessages, type Locale, type Messages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { dayConfidence, formatFixes, parseFixes, planDays, summarisePlan, PLAN_OPTIONS, type DayFix, type PlanDay, type PlanOption } from "@/lib/planner";
-import { windCss } from "@/lib/windColour";
+import { windBand } from "@/lib/windColour";
 import { compass } from "@/lib/weather";
-import { AsOf, ConfDots, VERDICT, WeatherTabs, clock, dayLabel, reasonText, span, windText } from "../ui";
+import { AsOf, CONF, Pill, VERDICT, WeatherTabs, clock, dayLabel, reasonText } from "../ui";
 import { savePlan } from "../actions";
 
 const OPT_LABEL: Record<PlanOption, ["optSteady" | "optMiles" | "optEasy", "optSteadySub" | "optMilesSub" | "optEasySub"]> = {
@@ -44,71 +44,79 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const days = ctx ? planDays(ctx.ahead, ctx.windows, ctx.dates, opt, ctx.settings, fixes) : [];
   const sum = summarisePlan(days);
 
+  const lastLeg = days.flatMap((d) => d.legs.map((l) => ({ l, date: d.date }))).at(-1);
+
   return (
-    <main className="flex min-h-dvh flex-col">
-      <Header t={t} locale={locale} active="weather" />
-      <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
+    <main className="with-tabs flex min-h-dvh flex-col">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pt-5 pb-6">
         <WeatherTabs t={t} active="plan" />
-        <div className="rounded-xl bg-sky-900 p-4 text-white">
-          <h1 className="text-2xl font-semibold">{t.planTitle}</h1>
-          <p className="mt-1 text-sm text-sky-100">{t.planIntro.replace("{n}", String(ctx?.dates.length ?? 0))}</p>
-          {ctx?.isCrew && <p className="mt-1 text-sm text-sky-100">{t.pickHint}</p>}
-          <div className="mt-3 grid grid-cols-3 gap-1.5">
-            {PLAN_OPTIONS.map((o) => (
-              <Link
-                key={o}
-                href={hrefWith(o, fixes)}
-                aria-current={o === opt ? "true" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center rounded-lg border border-sky-400/60 px-1 py-1.5 text-center text-sm leading-tight font-semibold ${o === opt ? "bg-white text-sky-950" : "text-white"}`}
-              >
-                {t[OPT_LABEL[o][0]]}
-                <span className="text-xs font-normal">{t[OPT_LABEL[o][1]]}</span>
-              </Link>
-            ))}
-          </div>
+        <header className="flex flex-col gap-1">
+          {ctx && <AsOf at={ctx.fetchedAt} stale={ctx.stale} t={t} locale={locale} />}
+          <h1 className="text-[32px] leading-tight font-semibold">{t.nextDaysTitle.replace("{n}", String(ctx?.dates.length || 5))}</h1>
+          <p className="text-[15px] text-muted">{t.planIntro.replace("{n}", String(ctx?.dates.length ?? 0))}</p>
+        </header>
+        <div role="radiogroup" aria-label={t.planTitle} className="grid grid-cols-3 gap-1.5">
+          {PLAN_OPTIONS.map((o) => (
+            <Link
+              key={o}
+              href={hrefWith(o, fixes)}
+              role="radio"
+              aria-checked={o === opt}
+              className={`flex min-h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-sm leading-tight ${o === opt ? "border-2 border-ink bg-ink font-bold text-white" : "border border-rule bg-white"}`}
+            >
+              {t[OPT_LABEL[o][0]]}
+              <span className="text-xs font-normal opacity-80">{t[OPT_LABEL[o][1]]}</span>
+            </Link>
+          ))}
         </div>
 
         {!ctx || ctx.dates.length === 0 ? (
-          <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
+          <p className="rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
         ) : (
           <>
-            <div className="grid grid-cols-4 gap-2 rounded-xl bg-white p-3 text-center shadow-sm">
-              {[
-                [sum.sailingDays, t.sailingDays],
-                [sum.harbourDays, t.harbourDaysWord],
-                [Math.round(sum.nm), "nm"],
-                [Math.round(sum.maxWind), t.maxKn],
-              ].map(([v, l]) => (
-                <div key={String(l)}>
-                  <div className="text-2xl font-bold text-slate-900">{v}</div>
-                  <div className="text-xs text-slate-500">{l}</div>
-                </div>
-              ))}
+            {lastLeg && (
+              <p className="text-[17px] leading-snug">
+                {t.planSummary
+                  .replace("{h}", lastLeg.l.stage.to.name)
+                  .replace("{day}", dayLabel(lastLeg.date, locale, { weekday: "long" }))
+                  .replace("{n}", String(sum.stages))
+                  .replace("{nm}", String(Math.round(sum.nm)))
+                  .replace("{k}", String(sum.harbourDays))}
+              </p>
+            )}
+            <div className="flex items-center gap-2 text-xs text-muted" aria-hidden="true">
+              <span>06–21 h</span>
+              <span className="h-2 flex-1 rounded bg-[linear-gradient(to_right,#eaf2f7,#8db7cf,#2f6f9f,#13294b)]" />
+              <span>5</span>
+              <span>10</span>
+              <span>15</span>
+              <span>20 kn</span>
             </div>
-            <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm">
+            <ol className="flex flex-col gap-2.5">
               {days.map((d) => (
                 <DayItem key={d.date} d={d} t={t} locale={locale} ctx={ctx!} opt={opt} fixes={fixes} />
               ))}
             </ol>
             {fixes.size > 0 && (
-              <Link href={hrefWith(opt, new Map())} className="block text-center text-sm font-semibold text-sky-800 underline">
-                ↺ {t.resetChoices.replace("{n}", String(fixes.size))}
+              <Link href={hrefWith(opt, new Map())} className="block text-center text-sm font-bold">
+                {t.resetChoices.replace("{n}", String(fixes.size))}
               </Link>
             )}
             {ctx.isCrew ? (
-              <form action={savePlan}>
+              <form action={savePlan} className="flex flex-col gap-2">
                 <input type="hidden" name="opt" value={opt} />
                 <input type="hidden" name="fix" value={formatFixes(fixes)} />
-                <button className="min-h-12 w-full rounded-xl bg-sky-900 font-semibold text-white">{t.savePlan}</button>
+                <button className="min-h-[52px] w-full rounded-[14px] bg-magenta font-bold text-white">{t.savePlan}</button>
+                <p className="text-center text-[13px] text-muted">{t.keepPlanNote}</p>
               </form>
             ) : (
-              <p className="text-sm text-slate-600">{t.crewOnlySave}</p>
+              <p className="text-sm text-muted">{t.crewOnlySave}</p>
             )}
-            <AsOf at={ctx.fetchedAt} stale={ctx.stale} t={t} locale={locale} />
           </>
         )}
-        <p className="text-xs text-slate-500">{t.modelNote}</p>
+        <p className="text-xs text-muted">{t.modelNote}</p>
       </div>
+      <Header t={t} locale={locale} active="weather" />
     </main>
   );
 }
@@ -116,84 +124,100 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 type Ctx = NonNullable<Awaited<ReturnType<typeof loadWeather>>>;
 function DayItem({ d, t, locale, ctx, opt, fixes }: { d: PlanDay; t: Messages; locale: Locale; ctx: Ctx; opt: PlanOption; fixes: Map<string, DayFix> }) {
   const conf = dayConfidence(d);
-  const [dow, dom] = [dayLabel(d.date, locale, { weekday: "short" }), dayLabel(d.date, locale, { day: "numeric" })];
   const first = d.legs[0];
   const w = first ? ctx.windows.get(first.stage.index) : d.stay?.stage ? ctx.windows.get(d.stay.stage.index) : undefined;
-  // Wind strip 06–21 local for the stage sailed (or waited for) that day.
+  // Wind 06–21 local for the stage sailed (or waited for) that day; the hours under way are underlined.
   const strip: { c: string; on: boolean }[] = [];
   if (w) {
     const dayStart = Date.parse(`${d.date}T00:00:00Z`) / 1000 - w.fromOffset;
     for (let h = 6; h < 22; h++) {
       const k = w.hourly.times.indexOf(dayStart + h * 3600);
       const on = d.legs.some((l) => dayStart + (h + 1) * 3600 > l.run.departure && dayStart + h * 3600 < l.run.arrival);
-      strip.push({ c: windCss(k >= 0 ? w.hourly.wind[k] : null), on });
+      strip.push({ c: windBand(k >= 0 ? w.hourly.wind[k] : null), on });
     }
   }
   const href = first ? `/weather/day?stage=${first.stage.index + 1}&date=${d.date}` : d.stay?.stage ? `/weather/harbour?stage=${d.stay.stage.index + 1}&date=${d.date}` : null;
-  const body = (
-    <div className="flex gap-3 px-3 py-3">
-      <div className="w-11 shrink-0 text-center">
-        <div className="text-xs text-slate-500">{dow}</div>
-        <div className="text-xl leading-none font-bold text-slate-900">{dom}</div>
-        <div className="mx-auto mt-1.5 h-3 w-3 rounded-full" style={{ background: first ? "#1f8a4c" : d.stay?.why === "chosen" ? "#334155" : "#c2412d" }} />
-      </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        {first ? (
-          <>
-            <p className="font-semibold text-slate-900">{[first.stage.from.name, ...d.legs.map((l) => l.stage.to.name)].join(" → ")}</p>
-            {d.legs.map((l) => (
-              <p key={l.stage.index} className="text-sm text-slate-700">
-                {span(l.run, w?.fromOffset ?? 0, ctx.windows.get(l.stage.index)?.toOffset ?? 0)} · {windText(l.run, t, locale)}
-              </p>
-            ))}
-          </>
-        ) : (
-          <>
-            <p className="font-semibold text-slate-900">{t.harbourDayIn.replace("{h}", d.stay!.at.name)}</p>
-            <p className="text-sm text-slate-700">
-              {t[STAY_KEY[d.stay!.why]]}
-              {d.stay?.best && d.stay.why === "weather" && ` · ${compass(d.stay.best.avgDir, locale)} ${d.stay.best.avgWind.toFixed(0)} (${d.stay.best.maxGust.toFixed(0)}) kn`}
-            </p>
-            {d.stay?.best && d.stay.why === "weather" && (
-              <p className="flex flex-wrap gap-1 text-xs">
-                {[...d.stay.best.nogo, ...d.stay.best.caution].slice(0, 3).map((r, i) => (
-                  <span key={i} className="rounded bg-red-50 px-1.5 py-0.5 text-red-900">
-                    {reasonText(r, t)}
-                  </span>
-                ))}
-              </p>
-            )}
-          </>
-        )}
-        {strip.length > 0 && (
-          <div className="flex h-3 gap-px" aria-hidden="true">
-            {strip.map((x, i) => (
-              <span key={i} className="flex-1 rounded-[1px]" style={{ background: x.c, opacity: x.on || !first ? 1 : 0.3 }} />
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-slate-500">
-          <ConfDots c={conf} t={t} label />
-        </p>
-      </div>
-      {href && <span className="self-center text-slate-400">›</span>}
-    </div>
+  const worst = d.legs.some((l) => l.run.verdict === "nogo") ? "nogo" : d.legs.some((l) => l.run.verdict === "caution") ? "caution" : "go";
+  const why = d.stay?.why;
+  const pill = first ? (
+    <Pill tone={worst}>{t[VERDICT[worst].key]}</Pill>
+  ) : why === "weather" ? (
+    <Pill tone="nogo">{d.stay?.best?.nogo.some((r) => ["wind", "gust", "wave", "upwind"].includes(r.k)) ? t.tooMuchWind : t.verdictNogo}</Pill>
+  ) : why === "planned" ? (
+    <Pill tone="plum">{t[STAY_KEY.planned]}</Pill>
+  ) : (
+    <Pill tone="rest">{t[STAY_KEY[why ?? "unknown"]]}</Pill>
   );
+  const last = d.legs.at(-1);
+  const run = first?.run ?? d.stay?.best;
+  const facts = run
+    ? [
+        t.windRange
+          .replace("{dir}", compass(run.avgDir, locale))
+          .replace("{a}", run.avgWind.toFixed(0))
+          .replace("{b}", run.maxWind.toFixed(0))
+          .replace("{g}", run.maxGust.toFixed(0)),
+        run.maxWave != null ? t.wavesM.replace("{v}", run.maxWave.toFixed(1)) : null,
+        t[CONF[conf].key],
+      ].filter(Boolean)
+    : [];
   return (
-    <li className={d.fixed ? "bg-sky-50/60" : undefined}>
-      {href ? (
-        <Link href={href} className="block hover:bg-slate-50">
-          {body}
-        </Link>
-      ) : (
-        body
-      )}
+    <li className="rounded-2xl border border-rule bg-white">
+      <Link href={href ?? "#"} className={`block p-3.5 ${href ? "" : "pointer-events-none"}`}>
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-bold">{dayLabel(d.date, locale, { weekday: "long", day: "numeric", month: "long" })}</span>
+          {pill}
+        </span>
+        <span className="mt-1 block font-serif text-[22px] leading-tight font-medium italic">
+          {first ? t.stageLine.replace("{from}", first.stage.from.name).replace("{to}", last!.stage.to.name) : t.harbourDayIn.replace("{h}", d.stay!.at.name)}
+        </span>
+        {first && w && (
+          <span className="mt-0.5 block text-[15px]">
+            {t.leaveInAt
+              .replace("{dep}", clock(first.run.departure, w.fromOffset))
+              .replace("{arr}", clock(last!.run.arrival, ctx.windows.get(last!.stage.index)?.toOffset ?? w.toOffset))
+              .replace("{nm}", String(Math.round(d.legs.reduce((a, l) => a + l.stage.nm, 0))))}
+          </span>
+        )}
+        {!first && why && <span className="mt-0.5 block text-[15px]">{t[STAY_KEY[why]]}</span>}
+        {strip.length > 0 && (
+          <>
+            <span className="mt-2.5 flex gap-0.5" aria-hidden="true">
+              {strip.map((x, i) => (
+                <span key={i} className="h-6 flex-1 rounded-[3px]" style={{ background: x.c, boxShadow: x.on ? "inset 0 -4px 0 #a3176b" : undefined }} />
+              ))}
+            </span>
+            <span className="mt-0.5 flex justify-between text-[11px] text-muted" aria-hidden="true">
+              <span>06</span>
+              <span>12</span>
+              <span>18</span>
+              <span>21</span>
+            </span>
+          </>
+        )}
+        {facts.length > 0 && (
+          <span className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-muted">
+            {facts.map((f) => (
+              <span key={f}>{f}</span>
+            ))}
+          </span>
+        )}
+        {!first && d.stay?.best && why === "weather" && (
+          <span className="mt-2.5 block rounded-xl bg-caution-pale px-3 py-2.5 text-sm leading-snug text-caution">
+            {[...d.stay.best.nogo, ...d.stay.best.caution]
+              .slice(0, 3)
+              .map((r) => reasonText(r, t))
+              .join(". ")}
+          </span>
+        )}
+        {first?.forced && <span className="mt-2.5 block rounded-xl bg-caution-pale px-3 py-2.5 text-sm text-caution">{t.forcedNote}</span>}
+      </Link>
       {ctx.isCrew && <DayChoice d={d} t={t} ctx={ctx} opt={opt} fixes={fixes} />}
     </li>
   );
 }
 
-/** Choose the day by hand: stay in harbour, or one of the day's departures, coloured by its verdict. */
+/** Change one day: stay in harbour, or another departure (coloured by its verdict, with the arrival). */
 function DayChoice({ d, t, ctx, opt, fixes }: { d: PlanDay; t: Messages; ctx: Ctx; opt: PlanOption; fixes: Map<string, DayFix> }) {
   const stage = d.legs[0]?.stage ?? d.stay?.stage;
   const w = stage && ctx.windows.get(stage.index);
@@ -203,41 +227,50 @@ function DayChoice({ d, t, ctx, opt, fixes }: { d: PlanDay; t: Messages; ctx: Ct
   if (!runs.length) return null;
   const chosen = d.legs[0]?.run.departure;
   const staying = !d.legs.length;
-  const chip = "flex min-h-9 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-semibold";
   return (
-    <div className="px-3 pb-3 pl-[4.25rem]">
-      {d.legs[0]?.forced && <p className="pb-1 text-xs font-semibold text-amber-800">⚠️ {t.forcedNote}</p>}
-      <div className="flex gap-1 overflow-x-auto pb-0.5" role="group" aria-label={t.pickDeparture}>
+    <details className="group border-t border-hair px-3.5">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-bold">
+        {t.changeDay}
+        <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-180">
+          ⌄
+        </span>
+      </summary>
+      <div className="flex flex-col gap-3 pb-3.5">
         <Link
           href={hrefWith(opt, fixes, d.date, "stay")}
           aria-current={staying ? "true" : undefined}
-          title={t.stayHere}
-          className={`${chip} ${staying ? "bg-slate-800 text-white" : "border border-slate-300 bg-white text-slate-700"}`}
+          className={`flex min-h-12 items-center rounded-[14px] px-3.5 font-serif text-lg italic ${staying ? "border-2 border-magenta bg-[#fdf5f9]" : "border border-rule"}`}
         >
-          ⚓
+          {t.stayInHarbourOpt}
         </Link>
-        {runs.map((r) => {
-          const on = r.departure === chosen;
-          const v = VERDICT[r.verdict];
-          return (
-            <Link
-              key={r.departure}
-              href={hrefWith(opt, fixes, d.date, r.departure)}
-              aria-current={on ? "true" : undefined}
-              aria-label={`${clock(r.departure, w.fromOffset)} ${t[v.key]}`}
-              className={chip}
-              style={{ background: on ? v.solid : v.pale, color: on ? "#fff" : v.ink, outline: on ? "2px solid #0f172a" : undefined, outlineOffset: "-2px" }}
-            >
-              {clock(r.departure, w.fromOffset)}
-            </Link>
-          );
-        })}
+        <div>
+          <p className="mb-2 text-[15px] font-bold">{t.leaveAtWord}</p>
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+            {runs.map((r) => {
+              const on = r.departure === chosen;
+              const v = VERDICT[r.verdict];
+              return (
+                <Link
+                  key={r.departure}
+                  href={hrefWith(opt, fixes, d.date, r.departure)}
+                  aria-current={on ? "true" : undefined}
+                  aria-label={`${clock(r.departure, w.fromOffset)}, ${t[v.key]}`}
+                  className="flex min-h-14 flex-col items-center justify-center rounded-xl leading-tight"
+                  style={{ background: on ? "#13294b" : v.pale, color: on ? "#fff" : v.ink, border: on ? "2px solid #13294b" : "1px solid transparent" }}
+                >
+                  <span className="text-base font-bold">{clock(r.departure, w.fromOffset)}</span>
+                  <span className="text-[11px]">{t.arrIn.replace("{t}", clock(r.arrival, w.toOffset))}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+        {d.fixed && (
+          <Link href={hrefWith(opt, fixes, d.date, null)} className="text-sm font-bold">
+            {t.autoDay}
+          </Link>
+        )}
       </div>
-      {d.fixed && (
-        <Link href={hrefWith(opt, fixes, d.date, null)} className="mt-1 inline-block text-xs font-semibold text-sky-800 underline">
-          ↺ {t.autoDay}
-        </Link>
-      )}
-    </div>
+    </details>
   );
 }

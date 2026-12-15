@@ -16,9 +16,9 @@ export const EVENT_KEY = {
 
 /** The log as lines: time, automatic (A) or tapped (T), what happened. */
 export function LogLines({ lines, tz, from, to, t, locale, remove }: { lines: Line[]; tz: string; from: string | null; to: string | null; t: Messages; locale: Locale; remove?: (id: string) => React.ReactNode }) {
-  if (!lines.length) return <p className="text-sm text-slate-500">{t.logNoLines}</p>;
+  if (!lines.length) return <p className="text-sm text-muted">{t.logNoLines}</p>;
   return (
-    <ol className="text-sm">
+    <ol className="text-base">
       {lines.map((l, i) => {
         let text = "";
         let sub = "";
@@ -33,15 +33,15 @@ export function LogLines({ lines, tz, from, to, t, locale, remove }: { lines: Li
           sub = l.body ?? "";
         }
         return (
-          <li key={`${l.at}-${i}`} className="grid grid-cols-[3rem_1.25rem_minmax(0,1fr)_auto] items-start gap-1 border-t border-slate-100 py-1.5">
-            <span className="font-semibold tabular-nums">{clockAt(l.at, tz)}</span>
-            <span className={`pt-0.5 text-xs font-bold ${l.src === "auto" ? "text-sky-800" : "text-amber-700"}`} title={l.src === "auto" ? t.logAuto : t.logTap}>
+          <li key={`${l.at}-${i}`} className="grid grid-cols-[3.25rem_1.25rem_minmax(0,1fr)_auto] items-start gap-1.5 border-t border-hair py-2.5">
+            <span className="font-bold tabular-nums">{clockAt(l.at, tz)}</span>
+            <span className={`pt-0.5 text-xs font-bold ${l.src === "auto" ? "text-muted" : "text-magenta"}`} title={l.src === "auto" ? t.logAuto : t.logTap}>
               {l.src === "auto" ? "A" : "T"}
             </span>
             <span>
               {text}
-              {l.crewOnly && <span className="ml-1 rounded bg-slate-100 px-1 text-xs text-slate-600">{t.crewOnly}</span>}
-              {sub && <span className="block text-xs text-slate-500">{sub}</span>}
+              {l.crewOnly && <span className="ml-1 rounded-full bg-rest-pale px-2 text-xs text-muted">{t.crewOnly}</span>}
+              {sub && <span className="block text-[13px] text-muted">{sub}</span>}
             </span>
             {remove && l.id ? remove(l.id) : <span />}
           </li>

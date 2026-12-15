@@ -4,7 +4,7 @@ import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { confidenceOf } from "@/lib/planner";
-import { windCss } from "@/lib/windColour";
+import { windBand } from "@/lib/windColour";
 import { vapidPublicKey } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PushSettings } from "@/components/PushSettings";
@@ -42,13 +42,13 @@ export default async function OurPlanPage() {
   const lastPlanned = rows.filter((s) => ctx!.saved.get(s.index) && dates.includes(ctx!.saved.get(s.index)!.day)).at(-1);
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="with-tabs flex min-h-dvh flex-col">
       <Header t={t} locale={locale} active="weather" />
-      <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 pt-5 pb-6">
         <WeatherTabs t={t} active="our" />
-        <div className="rounded-xl bg-sky-900 p-4 text-white">
-          <h1 className="text-2xl font-semibold">{t.wTabOurPlan}</h1>
-          <p className="mt-1 text-sm text-sky-100">{t.ourPlanIntro}</p>
+        <div className="pt-1">
+          <h1 className="text-[32px] leading-tight font-semibold">{t.wTabOurPlan}</h1>
+          <p className="mt-1 text-sm text-muted">{t.ourPlanIntro}</p>
         </div>
 
         {!ctx || dates.length === 0 ? (
@@ -58,12 +58,12 @@ export default async function OurPlanPage() {
             {!hasPlan && (
               <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                 <span>{t.noPlanYet}</span>
-                <Link href="/weather/plan" className="rounded-lg bg-sky-900 px-3 py-2 font-semibold whitespace-nowrap text-white">
+                <Link href="/weather/plan" className="rounded-[14px] bg-magenta px-3 py-2 font-bold whitespace-nowrap text-white">
                   {t.planTitle}
                 </Link>
               </div>
             )}
-            <div className="overflow-x-auto rounded-xl bg-white p-2 shadow-sm">
+            <div className="overflow-x-auto rounded-2xl bg-white p-2 border border-rule">
               <table className="w-full min-w-[22rem] border-separate border-spacing-1 text-xs">
                 <thead>
                   <tr>
@@ -84,7 +84,7 @@ export default async function OurPlanPage() {
                           <div className="font-semibold text-slate-800">{dayLabel(date, locale)}</div>
                           <div className="mt-1 flex h-7 items-end" aria-hidden="true">
                             {bars.map((kn, i) => (
-                              <span key={i} className="flex-1" style={{ height: `${Math.max(3, ((kn ?? 0) / 30) * 28)}px`, background: windCss(kn) }} />
+                              <span key={i} className="flex-1" style={{ height: `${Math.max(3, ((kn ?? 0) / 30) * 28)}px`, background: windBand(kn) }} />
                             ))}
                           </div>
                           <div className="mt-1 flex justify-center">
@@ -153,7 +153,7 @@ export default async function OurPlanPage() {
             </div>
 
             {hasPlan && (
-              <section className="space-y-1 rounded-xl bg-white p-3 shadow-sm">
+              <section className="space-y-1 rounded-2xl bg-white p-3 border border-rule">
                 {lastPlanned && (
                   <h2 className="font-semibold text-slate-900">
                     {t.arriveIn.replace("{h}", lastPlanned.to.name).replace("{d}", dayLabel(ctx.saved.get(lastPlanned.index)!.day, locale, { weekday: "long", day: "numeric", month: "short" }))}

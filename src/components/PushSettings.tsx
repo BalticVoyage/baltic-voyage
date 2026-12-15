@@ -89,7 +89,7 @@ export function PushSettings({ publicKey, labels }: { publicKey: string; labels:
               </button>
             </div>
           ) : (
-            <button type="button" disabled={pending} onClick={enable} className="min-h-11 rounded-lg bg-sky-900 px-4 font-semibold text-white">
+            <button type="button" disabled={pending} onClick={enable} className="min-h-12 rounded-[14px] bg-ink px-4 font-bold text-white">
               {labels.enable}
             </button>
           )}

@@ -312,7 +312,7 @@ export function WindMap({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative h-[60vh] overflow-hidden rounded-xl shadow-sm">
+      <div className="relative h-[60vh] overflow-hidden rounded-xl border border-rule">
         <div className="absolute inset-0">
           <div ref={box} className="h-full w-full" />
         </div>
@@ -320,7 +320,7 @@ export function WindMap({
         <Legend label={labels.legend} />
       </div>
 
-      <div className="rounded-xl bg-white p-3 shadow-sm">
+      <div className="rounded-2xl bg-white p-3 border border-rule">
         <div className="flex items-center gap-3">
           <button
             onClick={() => {
@@ -399,7 +399,7 @@ function HourlyTable({ trace, departure, arrival, offset, locale, labels, curren
   const hm = (unix: number) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date((unix + offset) * 1000));
   const near = rows.reduce((b, r, i) => (Math.abs(r.at - current) < Math.abs(rows[b].at - current) ? i : b), 0);
   return (
-    <section className="rounded-xl bg-white p-3 shadow-sm">
+    <section className="rounded-2xl bg-white p-3 border border-rule">
       <h2 className="font-semibold text-slate-900">{labels.hourly}</h2>
       <p className="text-xs text-slate-600">{labels.hourlyHint}</p>
       <table className="mt-2 w-full text-sm">

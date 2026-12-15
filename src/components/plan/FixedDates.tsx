@@ -3,8 +3,8 @@ import type { Schedule, TripEvent } from "@/lib/schedule";
 import { nearestAirport } from "@/lib/airports";
 import { addTripEvent, deleteTripEvent } from "@/app/plan/actions";
 
-const EVENT = "#6d28d9";
-const REST = "#cbd5e1";
+const EVENT = "#5b2a86";
+const REST = "#d5dee8";
 const DAY = 86_400_000;
 
 /**
@@ -46,9 +46,9 @@ export function FixedDates({
   const lateBy = schedule.home ? Math.round((Date.parse(schedule.home) - Date.parse(end)) / DAY) : null;
 
   return (
-    <section className="space-y-3 rounded-xl bg-white p-3 shadow-sm" aria-labelledby="fixed-dates">
+    <section className="space-y-3" aria-labelledby="fixed-dates">
       <div>
-        <h2 id="fixed-dates" className="text-lg font-semibold text-sky-950">
+        <h2 id="fixed-dates" className="text-[22px] font-semibold">
           {t.fixedDatesTitle}
         </h2>
         <p className="text-xs text-slate-600">{t.fixedDatesHint.replace("{h}", String(settings.harbourDaysPerWeek)).replace("{n}", String(settings.maxDaysInARow))}</p>
@@ -66,7 +66,7 @@ export function FixedDates({
               {num.get(e.id)}
             </span>
           ))}
-          <div className="flex h-5 overflow-hidden rounded" role="img" aria-label={t.fixedDatesTitle}>
+          <div className="flex h-[26px] overflow-hidden rounded-md" role="img" aria-label={t.fixedDatesTitle}>
             {dates.map((d) => {
               const k = byDate.get(d)?.kind;
               const bg = k === "sail" ? color : k === "event" ? EVENT : k ? REST : "transparent";
@@ -96,7 +96,7 @@ export function FixedDates({
           {schedule.home ? (
             <>
               {t.homeBy.replace("{d}", fmt(schedule.home, { weekday: "short", day: "numeric", month: "short" }))}{" "}
-              <span className={lateBy! > 0 ? "font-semibold text-orange-900" : "text-slate-600"}>
+              <span className={lateBy! > 0 ? "font-bold text-caution" : "text-slate-600"}>
                 ({lateBy! > 0 ? t.daysLate.replace("{n}", String(lateBy)) : t.daysSpare.replace("{n}", String(-lateBy!))})
               </span>
             </>
@@ -111,12 +111,12 @@ export function FixedDates({
           const p = schedule.events.find((x) => x.event.id === e.id);
           const air = p ? nearestAirport(p.at) : null;
           return (
-            <li key={e.id} className="flex gap-2 rounded-lg border border-violet-200 bg-violet-50 p-2 text-sm">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: EVENT }}>
+            <li key={e.id} className="flex gap-3 border-t border-hair py-3 text-sm">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white" style={{ background: EVENT }}>
                 {num.get(e.id)}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-slate-900">{e.title}</p>
+                <p className="text-base font-bold">{e.title}</p>
                 <p className="text-xs text-slate-700">
                   {fmt(e.starts, { weekday: "short", day: "numeric", month: "short" })} – {fmt(e.ends, { weekday: "short", day: "numeric", month: "short" })} ·{" "}
                   {e.kind === "away" ? t.eventAway : t.eventAboard}
@@ -125,7 +125,7 @@ export function FixedDates({
                 {p ? (
                   <>
                     <p className="mt-1 text-slate-900">
-                      📍 <span className="font-semibold">{p.at.name}</span>{" "}
+                      <span className="font-serif text-xl italic">{p.at.name}</span>{" "}
                       <span className="text-xs text-slate-600">{t.eventWhere.replace("{day}", String(p.dayOfTrip)).replace("{done}", String(p.stagesDone)).replace("{total}", String(stagesTotal))}</span>
                     </p>
                     {air && (
@@ -153,7 +153,7 @@ export function FixedDates({
 
       {isCrew && (
         <details className="text-sm">
-          <summary className="min-h-8 cursor-pointer font-semibold text-sky-900">{t.addFixedDate}</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center font-bold">{t.addFixedDate}</summary>
           <form action={addTripEvent} className="mt-2 grid grid-cols-2 gap-2">
             <label className="col-span-2">
               <span className="block text-xs text-slate-600">{t.eventTitle}</span>
@@ -178,7 +178,7 @@ export function FixedDates({
               <span className="block text-xs text-slate-600">{t.eventDestination}</span>
               <input name="destination" maxLength={80} className="min-h-11 w-full rounded-lg border border-slate-300 px-2" />
             </label>
-            <button className="col-span-2 min-h-11 rounded-lg bg-sky-900 font-semibold text-white">{t.save}</button>
+            <button className="col-span-2 min-h-12 rounded-[14px] bg-magenta font-bold text-white">{t.save}</button>
           </form>
         </details>
       )}

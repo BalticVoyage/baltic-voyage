@@ -6,7 +6,7 @@ export const KIND_KEY: Record<DayKind, "kindSail" | "kindHarbour" | "kindAshore"
 
 export function dayTitle(row: LogDayRow | undefined, t: Messages) {
   if (!row) return t.logNoTrack;
-  if ((row.kind === "sail" || row.kind === "mixed") && row.nm >= 1) return `${row.from_name ?? "?"} → ${row.to_name ?? "?"}`;
+  if ((row.kind === "sail" || row.kind === "mixed") && row.nm >= 1) return t.stageLine.replace("{from}", row.from_name ?? "?").replace("{to}", row.to_name ?? "?");
   if (row.kind === "ashore") return t.ashoreFrom.replace("{h}", row.from_name ?? "?");
   return t.harbourDayIn.replace("{h}", row.from_name ?? "?");
 }

@@ -28,3 +28,13 @@ export function windRgb(kn: number): [number, number, number] {
 
 
 export const windCss = (kn: number | null | undefined) => (kn == null ? "#cbd5e1" : `rgb(${windRgb(kn).join(",")})`);
+
+/** The calmer chart scale for small wind strips in lists: five blues, darker = more wind. */
+export const WIND_BANDS: [number, string][] = [
+  [7, "#eaf2f7"],
+  [11, "#b9d4e5"],
+  [15, "#6fa6c8"],
+  [19, "#2f6f9f"],
+  [Infinity, "#13294b"],
+];
+export const windBand = (kn: number | null | undefined) => (kn == null ? "#f2f7fa" : WIND_BANDS.find(([max]) => kn < max)![1]);

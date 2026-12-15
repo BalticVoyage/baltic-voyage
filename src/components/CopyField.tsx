@@ -5,7 +5,7 @@ export function CopyField({ label, value, secret }: { label: string; value: stri
   const [copied, setCopied] = useState(false);
   const [shown, setShown] = useState(!secret);
   return (
-    <div className="rounded-xl bg-white p-3 shadow-sm">
+    <div className="rounded-2xl bg-white p-3 border border-rule">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
       <p className="mt-1 break-all font-mono text-sm text-slate-800">{shown ? value : "•".repeat(24)}</p>
       <div className="mt-2 flex gap-2">

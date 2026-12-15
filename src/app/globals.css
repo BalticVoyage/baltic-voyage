@@ -1,3 +1,79 @@
 @import "tailwindcss";
 
-html, body { background: #f0f9ff; color: #0f172a; }
+/* Sea-chart design: navy ink on white, magenta for our course and primary actions,
+   pale chart blues for depth and wind. Fonts come from next/font in layout.tsx. */
+@theme {
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+
+  --color-ink: #13294b;
+  --color-muted: #4a5d78;
+  --color-magenta: #a3176b;
+  --color-magenta-dark: #7a0f4f;
+  --color-magenta-pale: #fbeaf3;
+  --color-rule: #d5dee8;
+  --color-hair: #e3eaf1;
+  --color-mist: #f2f7fa;
+  --color-shoal: #dceBf3;
+  --color-deep: #2f6f9f;
+  --color-plum: #5b2a86;
+  --color-go: #155c4c;
+  --color-go-pale: #e3f1ec;
+  --color-caution: #7a4e00;
+  --color-caution-pale: #fbf0d9;
+  --color-nogo: #8e1b12;
+  --color-nogo-pale: #fbe4e1;
+  --color-rest-pale: #eef1f5;
+
+  /* Older screens still use Tailwind's sky and slate names: map them onto the chart palette. */
+  --color-sky-50: #f2f7fa;
+  --color-sky-100: #dcebf3;
+  --color-sky-200: #b9d4e5;
+  --color-sky-300: #8db7cf;
+  --color-sky-400: #6fa6c8;
+  --color-sky-500: #2f6f9f;
+  --color-sky-600: #2f6f9f;
+  --color-sky-700: #1e3a63;
+  --color-sky-800: #13294b;
+  --color-sky-900: #13294b;
+  --color-sky-950: #0e1f3a;
+  --color-slate-50: #f7fafc;
+  --color-slate-100: #eef1f5;
+  --color-slate-200: #d5dee8;
+  --color-slate-300: #c3cedb;
+  --color-slate-400: #8a9ab0;
+  --color-slate-500: #4a5d78;
+  --color-slate-600: #4a5d78;
+  --color-slate-700: #2e4262;
+  --color-slate-800: #1e3354;
+  --color-slate-900: #13294b;
+  --color-slate-950: #0e1f3a;
+}
+
+@layer base {
+  html,
+  body {
+    background: #ffffff;
+    color: var(--color-ink);
+  }
+  body {
+    padding-top: env(safe-area-inset-top);
+  }
+  h1,
+  h2 {
+    font-family: var(--font-serif);
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--color-magenta);
+    outline-offset: 2px;
+  }
+}
+
+/* Space for the tab bar at the bottom of every signed-in screen. */
+.with-tabs {
+  padding-bottom: calc(68px + env(safe-area-inset-bottom));
+}

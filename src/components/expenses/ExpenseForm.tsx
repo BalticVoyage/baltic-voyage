@@ -17,16 +17,16 @@ export function ExpenseForm({ categories, currencies, defaultCurrency, today, pl
     }
   }, [state]);
   return (
-    <form ref={form} action={action} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">{labels.title}</h2>
+    <form ref={form} action={action} className="space-y-3 rounded-2xl bg-mist p-4">
+      <h2 className="text-[22px] font-semibold">{labels.title}</h2>
       <div className="flex gap-2">
         <label className="flex-1">
-          <span className="block text-xs text-slate-600">{labels.amount}</span>
-          <input name="amount" inputMode="decimal" autoComplete="off" required className="min-h-12 w-full rounded-lg border border-slate-300 px-3 text-xl font-semibold" placeholder="0,00" />
+          <span className="block text-[13px] text-muted">{labels.amount}</span>
+          <input name="amount" inputMode="decimal" autoComplete="off" required className="min-h-14 w-full rounded-xl border border-rule bg-white px-3 text-[26px] font-bold" placeholder="0,00" />
         </label>
         <label className="w-28">
-          <span className="block text-xs text-slate-600">{labels.currency}</span>
-          <select name="currency" defaultValue={defaultCurrency} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-2 font-semibold">
+          <span className="block text-[13px] text-muted">{labels.currency}</span>
+          <select name="currency" defaultValue={defaultCurrency} className="min-h-14 w-full rounded-xl border border-rule bg-white px-2 text-lg font-bold">
             {currencies.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -34,10 +34,10 @@ export function ExpenseForm({ categories, currencies, defaultCurrency, today, pl
         </label>
       </div>
       <fieldset>
-        <legend className="text-xs text-slate-600">{labels.category}</legend>
-        <div className="mt-1 grid grid-cols-3 gap-1.5">
+        <legend className="text-[13px] text-muted">{labels.category}</legend>
+        <div className="mt-1 flex flex-wrap gap-1.5">
           {categories.map((c, i) => (
-            <label key={c.id} className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-slate-300 px-1 text-center text-sm leading-tight font-semibold text-slate-800 has-checked:border-sky-900 has-checked:bg-sky-900 has-checked:text-white">
+            <label key={c.id} className="flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-rule bg-white px-3.5 text-center text-sm leading-tight has-checked:border-2 has-checked:border-ink has-checked:bg-ink has-checked:font-bold has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-magenta">
               <input type="radio" name="category" value={c.id} defaultChecked={i === 0} className="sr-only" />
               {c.label}
             </label>
@@ -46,24 +46,24 @@ export function ExpenseForm({ categories, currencies, defaultCurrency, today, pl
       </fieldset>
       <div className="flex gap-2">
         <label className="w-40">
-          <span className="block text-xs text-slate-600">{labels.day}</span>
-          <input type="date" name="day" defaultValue={today} required className="min-h-11 w-full rounded-lg border border-slate-300 px-2" />
+          <span className="block text-[13px] text-muted">{labels.day}</span>
+          <input type="date" name="day" defaultValue={today} required className="min-h-11 w-full rounded-xl border border-rule bg-white px-3" />
         </label>
         <label className="flex-1">
-          <span className="block text-xs text-slate-600">{labels.place}</span>
-          <input name="place" defaultValue={place} maxLength={120} className="min-h-11 w-full rounded-lg border border-slate-300 px-2" />
+          <span className="block text-[13px] text-muted">{labels.place}</span>
+          <input name="place" defaultValue={place} maxLength={120} className="min-h-11 w-full rounded-xl border border-rule bg-white px-3" />
         </label>
       </div>
       <label className="block">
-        <span className="block text-xs text-slate-600">{labels.note}</span>
-        <input name="note" maxLength={500} placeholder={labels.notePlaceholder} className="min-h-11 w-full rounded-lg border border-slate-300 px-2" />
+        <span className="block text-[13px] text-muted">{labels.note}</span>
+        <input name="note" maxLength={500} placeholder={labels.notePlaceholder} className="min-h-11 w-full rounded-xl border border-rule bg-white px-3" />
       </label>
-      <button disabled={pending} className="min-h-12 w-full rounded-lg bg-sky-900 font-semibold text-white disabled:opacity-60">
+      <button disabled={pending} className="min-h-[52px] w-full rounded-[14px] bg-magenta font-bold text-white disabled:opacity-60">
         {labels.add}
       </button>
       <p role="status" className="min-h-5 text-sm">
-        {state?.ok && <span className="text-green-800">✓ {labels.saved}</span>}
-        {state?.error && <span className="text-red-700">{state.error === "amount" ? labels.badAmount : `${labels.error}: ${state.error}`}</span>}
+        {state?.ok && <span className="text-go">✓ {labels.saved}</span>}
+        {state?.error && <span className="text-nogo">{state.error === "amount" ? labels.badAmount : `${labels.error}: ${state.error}`}</span>}
       </p>
     </form>
   );

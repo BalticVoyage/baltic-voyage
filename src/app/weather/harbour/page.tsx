@@ -55,7 +55,7 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
   const dist = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="with-tabs flex min-h-dvh flex-col">
       <Header t={t} locale={locale} active="weather" />
       <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
         <WeatherTabs t={t} active="day" day={`/weather/harbour?stage=${idx + 1}&date=${date}`} />
@@ -63,11 +63,11 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
           <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
         ) : (
           <>
-            <div className="space-y-1 rounded-xl bg-sky-900 p-4 text-white">
-              <p className="text-sm text-sky-100">{dayLabel(date, locale, { weekday: "long", day: "numeric", month: "long" })}</p>
+            <div className="space-y-1 pt-1">
+              <p className="text-sm text-muted">{dayLabel(date, locale, { weekday: "long", day: "numeric", month: "long" })}</p>
               <h1 className="text-2xl font-semibold">{t.harbourDayIn.replace("{h}", harbour.name)}</h1>
               {w && (
-                <p className="text-sm text-sky-100">
+                <p className="text-sm text-muted">
                   {compass(dir, locale)} {maxWind.toFixed(0)} kn, {t.gustWord} {maxGust.toFixed(0)} kn
                   {rain >= 1 && ` · 🌧️ ${rain.toFixed(0)} mm`}
                   {dw?.day.tempMax != null && ` · 🌡️ ${dw.day.tempMin?.toFixed(0)}–${dw.day.tempMax.toFixed(0)} °C`}
@@ -82,7 +82,7 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
               </section>
             )}
             {sorted.length ? (
-              <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm">
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white border border-rule">
                 {sorted.map((p) => (
                   <li key={`${p.kind}-${p.name}`}>
                     <a href={`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}`} className="flex min-h-14 items-center gap-3 px-3 py-2" target="_blank" rel="noreferrer">
@@ -100,7 +100,7 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl bg-white p-3 text-sm text-slate-600 shadow-sm">{t.noPlaces}</p>
+              <p className="rounded-2xl bg-white p-3 text-sm text-slate-600 border border-rule">{t.noPlaces}</p>
             )}
             {nextDate && stage && (
               <Link href={`/weather/day?stage=${idx + 1}&date=${nextDate}`} className="block rounded-xl bg-slate-100 p-3 text-sm text-slate-800">

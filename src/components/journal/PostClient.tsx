@@ -16,10 +16,10 @@ export function PostText({
   const [showOriginal, setShowOriginal] = useState(false);
   const text = translation && !showOriginal ? translation : original;
   return (
-    <div className="px-4 pt-2">
-      <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">{text}</p>
+    <div>
+      <p className="font-serif text-lg leading-[1.55] whitespace-pre-wrap">{text}</p>
       {translation && (
-        <button onClick={() => setShowOriginal(!showOriginal)} className="mt-1 text-xs text-sky-700 hover:underline">
+        <button onClick={() => setShowOriginal(!showOriginal)} className="mt-1 min-h-8 text-xs text-muted underline">
           {showOriginal ? labels.showTranslation : `${labels.translated} · ${labels.showOriginal}`}
         </button>
       )}
@@ -39,9 +39,9 @@ export function Reactions({ postId, reactions }: { postId: string; reactions: { 
             key={e}
             disabled={pending}
             onClick={() => start(() => toggleReaction(postId, e))}
-            className={`rounded-full border px-2.5 py-1 text-sm ${mine ? "border-sky-300 bg-sky-50" : "border-slate-200"} ${count ? "" : "opacity-60"}`}
+            className={`min-h-10 rounded-full border px-3 text-sm ${mine ? "border-magenta bg-magenta-pale" : "border-rule bg-white"} ${count ? "" : "opacity-60"}`}
           >
-            {e} {count > 0 && <span className="text-xs text-slate-600">{count}</span>}
+            {e} {count > 0 && <span className="text-xs text-muted">{count}</span>}
           </button>
         );
       })}
@@ -68,9 +68,9 @@ export function CommentForm({ postId, placeholder, send }: { postId: string; pla
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder}
-        className="min-w-0 flex-1 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm"
+        className="min-h-11 min-w-0 flex-1 rounded-full border border-rule bg-white px-4 text-sm"
       />
-      <button disabled={pending || !text.trim()} className="rounded-full bg-sky-800 px-3 py-1.5 text-sm text-white disabled:opacity-40">
+      <button disabled={pending || !text.trim()} className="min-h-11 rounded-full bg-ink px-4 text-sm font-bold text-white disabled:opacity-40">
         {send}
       </button>
     </form>

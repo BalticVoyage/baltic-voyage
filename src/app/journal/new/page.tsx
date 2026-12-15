@@ -14,7 +14,7 @@ export default async function NewPostPage({ searchParams }: { searchParams: Prom
   if (me?.role !== "crew") redirect("/journal");
 
   return (
-    <main className="flex min-h-dvh flex-col">
+    <main className="with-tabs flex min-h-dvh flex-col">
       <Header t={t} locale={locale} active="journal" />
       <div className="mx-auto w-full max-w-2xl space-y-2 p-3">
         {day && (

@@ -14,17 +14,29 @@ export type Post = {
   reactions: { emoji: string; mine: boolean }[];
 };
 
-const when = (iso: string, locale: Locale) =>
-  new Date(iso).toLocaleString(locale, { dateStyle: "full", timeStyle: "short", timeZone: "Europe/Copenhagen" });
+const when = (iso: string, locale: Locale) => new Date(iso).toLocaleString(locale, { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" });
 
+/** One story in the voyage thread: photos first, then our words in the book face, then the family's replies. */
 export function PostCard({ post, t, locale, isCrew }: { post: Post; t: Messages; locale: Locale; isCrew: boolean }) {
+  const many = post.media.length > 1;
   return (
-    <article id={post.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-      <div className="flex items-baseline justify-between gap-2 px-4 pt-3">
-        <p className="text-sm font-medium text-sky-950">{post.author}</p>
-        <p className="text-xs text-slate-500">{when(post.createdAt, locale)}</p>
-      </div>
-      {post.crewOnly && <p className="mx-4 mt-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">{t.privateNote}</p>}
+    <article id={post.id} className="flex scroll-mt-4 flex-col gap-2.5">
+      {post.media.length > 0 && (
+        <div className={`grid gap-1.5 ${many ? "grid-cols-2" : ""}`}>
+          {post.media.map((m, i) => {
+            const wide = !many || (i === 0 && post.media.length !== 2);
+            const shape = wide ? "col-span-2 aspect-[4/3] rounded-[14px]" : "aspect-square rounded-xl";
+            return m.kind === "video" ? (
+              <video key={m.id} src={m.full} controls playsInline preload="metadata" className={`w-full bg-ink object-cover ${shape}`} />
+            ) : (
+              <a key={m.id} href={m.full} target="_blank" rel="noreferrer" className={wide ? "col-span-2" : ""}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed URLs from private storage */}
+                <img src={m.preview} alt="" loading="lazy" className={`w-full bg-shoal object-cover ${shape}`} />
+              </a>
+            );
+          })}
+        </div>
+      )}
 
       {post.body && (
         <PostText
@@ -33,33 +45,19 @@ export function PostCard({ post, t, locale, isCrew }: { post: Post; t: Messages;
           labels={{ showOriginal: t.showOriginal, showTranslation: t.showTranslation, translated: t.translated }}
         />
       )}
+      <p className="text-[13px] text-muted">
+        {post.author}, {when(post.createdAt, locale)}
+        {post.crewOnly && <span className="ml-2 rounded-full bg-caution-pale px-2 py-0.5 text-xs font-bold text-caution">{t.privateNote}</span>}
+      </p>
 
-      {post.media.length > 0 && (
-        <div className={`mt-3 grid gap-0.5 ${post.media.length > 1 ? "grid-cols-2" : ""}`}>
-          {post.media.map((m) =>
-            m.kind === "video" ? (
-              <video key={m.id} src={m.full} controls playsInline preload="metadata" className="w-full bg-black" />
-            ) : (
-              <a key={m.id} href={m.full} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed URLs from private storage */}
-                <img src={m.preview} alt="" loading="lazy" className={`w-full object-cover ${post.media.length > 1 ? "aspect-square" : ""}`} />
-              </a>
-            ),
-          )}
-        </div>
-      )}
+      <Reactions postId={post.id} reactions={post.reactions} />
 
-      <div className="px-4 py-2">
-        <Reactions postId={post.id} reactions={post.reactions} />
-      </div>
-
-      <section className="border-t border-slate-100 bg-slate-50 px-4 py-3">
+      <section className="flex flex-col gap-1.5 border-t border-hair pt-2.5" aria-label={t.comments}>
         {post.comments.map((c) => (
-          <div key={c.id} className="mb-2 text-sm">
-            <span className="font-medium text-sky-950">{c.author}</span>{" "}
-            <span className="text-slate-700">{c.translation ?? c.body}</span>
+          <p key={c.id} className="text-sm">
+            <span className="font-bold">{c.author}</span> <span>{c.translation ?? c.body}</span>
             {(c.mine || isCrew) && <DeleteCommentButton commentId={c.id} label={t.remove} />}
-          </div>
+          </p>
         ))}
         <CommentForm postId={post.id} placeholder={t.writeComment} send={t.send} />
         {isCrew && <DeletePostButton postId={post.id} label={t.deletePost} confirmText={t.confirmDelete} />}

@@ -53,99 +53,91 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const sailingDays = voyage.filter((d) => d.kind === "sail" || d.kind === "mixed").length;
   const q = (v: string, b?: string | null) => `/journal?${new URLSearchParams({ ...(v === "log" ? { view: "log" } : {}), ...(b ? { before: b } : {}) })}`;
   const short = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { ...o, timeZone: "UTC" });
-  const SHORT = { sail: t.kindSailShort, mixed: t.kindSailShort, harbour: t.kindHarbourShort, ashore: t.kindAshoreShort } as const;
 
   return (
-    <main className="flex min-h-dvh flex-col bg-slate-100">
-      <Header t={t} locale={locale} active="journal" />
+    <main className="with-tabs flex min-h-dvh flex-col">
       <div className="mx-auto w-full max-w-2xl">
-        <div className="space-y-3 bg-sky-900 px-4 pt-4 pb-4 text-white">
-          <h1 className="text-3xl leading-tight font-semibold">{t.ourDays}</h1>
-          <div className="grid grid-cols-2 rounded-xl bg-sky-950 p-1" role="group" aria-label={t.viewWord}>
-            {(["story", "log"] as const).map((v) => (
-              <Link key={v} href={q(v, before)} aria-current={view === v ? "true" : undefined} className={`flex min-h-11 items-center justify-center rounded-lg font-semibold ${view === v ? "bg-white text-sky-900" : "text-white"}`}>
-                {v === "story" ? t.viewStory : t.viewSeaLog}
-              </Link>
-            ))}
-          </div>
-          <p className="text-sm text-sky-100">{view === "story" ? t.viewStoryNote : t.viewSeaLogNote}</p>
-          {voyage.length > 0 && (
-            <div className="grid grid-cols-4 gap-1 text-center">
-              {[
-                [voyage.length, t.daysWord],
-                [Math.round(nmTotal), t.nmSailed],
-                [sailingDays, t.sailingDays],
-                [harbours, t.harboursWord],
-              ].map(([v, l]) => (
-                <div key={String(l)}>
-                  <div className="text-xl font-bold">{v}</div>
-                  <div className="text-xs text-sky-100">{l}</div>
-                </div>
+        <header className="flex flex-col gap-3.5 px-5 pt-6 pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-[32px] leading-tight font-semibold">{t.ourVoyage}</h1>
+            <div className="flex rounded-full border border-rule p-[3px]" role="group" aria-label={t.viewWord}>
+              {(["story", "log"] as const).map((v) => (
+                <Link
+                  key={v}
+                  href={q(v, before)}
+                  aria-current={view === v ? "true" : undefined}
+                  className={`flex min-h-9 items-center rounded-full px-3.5 text-sm ${view === v ? "bg-ink font-bold text-white" : "text-ink"}`}
+                >
+                  {v === "story" ? t.viewStory : t.viewSeaLog}
+                </Link>
               ))}
             </div>
+          </div>
+          {voyage.length > 0 && (
+            <p className="text-sm text-muted">
+              {t.voyageSoFar.replace("{nm}", String(Math.round(nmTotal))).replace("{days}", String(sailingDays)).replace("{h}", String(harbours))}
+            </p>
           )}
-        </div>
+        </header>
 
-        <div className="space-y-4 p-3 pb-24">
-          {pageDays.length > 1 && (
-            <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={t.daysWord}>
-              {pageDays.map((d) => {
-                const k = logBy.get(d)?.kind;
-                return (
-                  <a key={d} href={`#d-${d}`} className="w-12 shrink-0 rounded-lg bg-white py-1.5 text-center leading-tight shadow-sm">
-                    <span className="block text-xs text-slate-600">{short(d, { weekday: "short" })}</span>
-                    <span className="block font-bold text-slate-900">{short(d, { day: "numeric" })}</span>
-                    <span className="block text-[11px] text-slate-600">{k ? SHORT[k] : "✎"}</span>
-                  </a>
-                );
-              })}
-            </nav>
-          )}
-          {pageDays.length === 0 && <p className="rounded-xl bg-white p-6 text-center text-slate-600">{t.noPosts}</p>}
+        {pageDays.length === 0 && <p className="mx-5 rounded-2xl bg-mist p-6 text-center text-muted">{t.noPosts}</p>}
 
-          {pageDays.map((d) => {
+        {/* The voyage as one magenta thread, newest day on top */}
+        <div className="relative flex flex-col gap-8 pt-1 pr-5 pb-6 pl-14">
+          {pageDays.length > 0 && <div className="absolute top-2.5 bottom-0 left-[27px] w-[3px] rounded-sm bg-magenta" aria-hidden="true" />}
+          {pageDays.map((d, i) => {
             const row = logBy.get(d);
             const dayPosts = postsBy.get(d) ?? [];
             const n = voyageDay(d, startDate);
             const sailed = row && row.nm >= 1 && (row.kind === "sail" || row.kind === "mixed");
             const ashore = row?.kind === "ashore";
             const ev = events.get(d) ?? [];
-            const head = [n ? t.dayN.replace("{n}", String(n)) : null, short(d, { weekday: "short", day: "numeric", month: "long" }), row ? t[KIND_KEY[row.kind]] : null].filter(Boolean).join(" · ");
+            const date = short(d, { weekday: "long", day: "numeric", month: "long" });
+            const head = n ? t.dayDate.replace("{n}", String(n)).replace("{date}", date) : date;
             return (
-              <section key={d} id={`d-${d}`} className="scroll-mt-3 space-y-2">
-                <div className={`overflow-hidden rounded-2xl bg-white shadow-sm ${ashore ? "border border-dashed border-sky-700" : ""}`}>
-                  {row && (sailed || ashore || view === "log") && <TrackSvg track={row.track} height={view === "log" ? 120 : 100} label={dayTitle(row, t)} />}
-                  <div className="space-y-2 px-4 py-3">
-                    <p className="text-xs text-slate-600">{head}</p>
-                    <h2 className="text-xl leading-tight font-semibold text-slate-900">{row ? dayTitle(row, t) : short(d, { weekday: "long", day: "numeric", month: "long" })}</h2>
-                    {row && view === "story" && <StoryNumbers row={row} t={t} locale={locale} />}
-                    {row && view === "log" && <SeaLog row={row} lines={logLines(row, ev)} t={t} locale={locale} />}
-                    {isCrew && (
-                      <p className="flex flex-wrap gap-x-4 text-sm">
-                        <Link href={`/journal/new?day=${d}`} className="font-semibold text-sky-800 underline">
-                          + {t.addStory}
-                        </Link>
-                        {row && (
-                          <Link href={`/log/${d}`} className="text-sky-800 underline">
-                            {t.openCrewLog}
-                          </Link>
-                        )}
-                      </p>
-                    )}
+              <section key={d} id={`d-${d}`} className="relative flex scroll-mt-3 flex-col gap-2.5">
+                <span
+                  className={`absolute top-1 -left-[36px] h-[13px] w-[13px] rounded-full ${i === 0 && !before ? "border-[3px] border-magenta bg-white" : "bg-magenta"}`}
+                  aria-hidden="true"
+                />
+                <p className="text-[13px] text-muted">
+                  {head}
+                  {row && !sailed ? ` · ${t[KIND_KEY[row.kind]]}` : ""}
+                </p>
+                <h2 className="text-[26px] leading-tight font-medium italic">{row ? dayTitle(row, t) : date}</h2>
+                {row && view === "story" && <StoryNumbers row={row} t={t} locale={locale} />}
+                {row && (sailed || ashore || view === "log") && (
+                  <div className="overflow-hidden rounded-[14px]">
+                    <TrackSvg track={row.track} height={view === "log" ? 120 : 100} label={dayTitle(row, t)} />
                   </div>
-                </div>
+                )}
+                {row && view === "log" && <SeaLog row={row} lines={logLines(row, ev)} t={t} locale={locale} />}
                 {view === "story" && dayPosts.map((p) => <PostCard key={p.id} post={p} t={t} locale={locale} isCrew={isCrew} />)}
+                {isCrew && (
+                  <p className="flex flex-wrap gap-x-4 text-sm">
+                    <Link href={`/journal/new?day=${d}`} className="inline-flex min-h-11 items-center font-bold">
+                      {t.addStory}
+                    </Link>
+                    {row && (
+                      <Link href={`/log/${d}`} className="inline-flex min-h-11 items-center text-muted">
+                        {t.openCrewLog}
+                      </Link>
+                    )}
+                  </p>
+                )}
               </section>
             );
           })}
+        </div>
 
+        <div className="flex flex-col gap-3 px-5 pb-6">
           {allDays.length > 0 && pageDays.length === PAGE_DAYS && allDays[allDays.length - 1] < pageDays[pageDays.length - 1] && (
-            <Link href={q(view, pageDays[pageDays.length - 1])} className="flex min-h-12 items-center justify-center rounded-xl bg-white font-semibold text-sky-900 shadow-sm">
+            <Link href={q(view, pageDays[pageDays.length - 1])} className="flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
               {t.earlierDays}
             </Link>
           )}
           {before && (
-            <Link href={q(view, null)} className="block text-center text-sm font-semibold text-sky-800 underline">
+            <Link href={q(view, null)} className="block text-center text-sm font-bold">
               {t.backToToday}
             </Link>
           )}
@@ -154,12 +146,13 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       {isCrew && (
         <Link
           href="/journal/new"
-          className="fixed right-4 rounded-full bg-sky-800 px-5 py-3 font-medium text-white shadow-lg hover:bg-sky-900"
-          style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
+          className="fixed right-4 z-20 flex min-h-12 items-center rounded-full bg-magenta px-5 font-bold text-white shadow-lg"
+          style={{ bottom: "calc(80px + env(safe-area-inset-bottom))" }}
         >
-          + {t.newPost}
+          {t.newPost}
         </Link>
       )}
+      <Header t={t} locale={locale} active="journal" />
     </main>
   );
 }
@@ -178,22 +171,22 @@ function StoryNumbers({ row, t, locale }: { row: LogDayRow; t: T; locale: L }) {
         ? [`${row.land_km.toFixed(0)} km ${t.onLandWord}`, wind]
         : [wind ? `${t.windWord} ${wind}` : null, w?.tempMax != null ? `${Math.round(w.tempMax)} °C` : null];
   const s = parts.filter(Boolean).join(" · ");
-  return s ? <p className="text-sm font-semibold text-sky-800">{s}</p> : null;
+  return s ? <p className="text-sm text-muted">{s}</p> : null;
 }
 
 /** The same day as a sea log: numbers, wind over the passage, the log lines. */
 function SeaLog({ row, lines, t, locale }: { row: LogDayRow; lines: ReturnType<typeof logLines>; t: T; locale: L }) {
   const w = row.weather;
   const box = (v: string, l: string) => (
-    <div className="rounded-lg bg-sky-50 px-1 py-1.5 text-center">
-      <div className="text-lg font-bold text-slate-900">{v}</div>
-      <div className="text-xs text-slate-600">{l}</div>
+    <div>
+      <div className="text-2xl font-bold">{v}</div>
+      <div className="text-[13px] text-muted">{l}</div>
     </div>
   );
   return (
     <div className="space-y-2">
       {row.nm >= 1 ? (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-2.5">
           {box(row.nm.toFixed(1), "nm")}
           {box(row.avg_kn != null ? row.avg_kn.toFixed(1) : "–", t.knAverage)}
           {box(hm(row.underway_s), t.underway)}

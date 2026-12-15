@@ -24,7 +24,7 @@ const MODE_ICON = { sail: "⛵", motor: "⚙️", canal: "🔒" };
 
 export function StageList({ stages, isCrew, labels }: { stages: Row[]; isCrew: boolean; labels: { longDay: string; overMax: string; hours: string; stayNights: string; notRouted: string } }) {
   return (
-    <ol className="divide-y divide-slate-100 overflow-hidden rounded-xl bg-white shadow-sm">
+    <ol className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white border border-rule">
       {stages.map((s) => (
         <li key={s.index} className={`flex items-center gap-3 px-3 py-2 text-sm ${s.done ? "opacity-50" : ""}`}>
           <span className="w-6 shrink-0 text-right text-xs text-slate-400">{s.index + 1}</span>
