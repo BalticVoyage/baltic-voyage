@@ -10,6 +10,8 @@ export type MapRoute = {
   active: boolean;
   coords: [number, number][];
   harbours: { name: string; lon: number; lat: number }[];
+  /** Drawn fully opaque and a little thicker (a plan of a few days, not the whole voyage). */
+  strong?: boolean;
   /** Straight-line legs the router could not do (canals, lakes…): drawn dotted orange on the active route. */
   unrouted?: [number, number][][];
   /** Spots to check on the chart (narrow passages, unrouted legs), with a popup text. */
@@ -23,9 +25,9 @@ const HOME: [number, number] = [12.42, 55.63]; // Brøndby Havn
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
 /** Labelled markers on the map, e.g. where the boat is expected to be for a fixed date. */
-export type MapPin = { lat: number; lon: number; label: string; text: string };
+export type MapPin = { lat: number; lon: number; label: string; text: string; tone?: "plum" | "magenta" };
 
-export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes"; pins?: MapPin[] }) {
+export function VoyageMap({ track, routes = [], fit = "track", pins = [], compact = false }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes"; pins?: MapPin[]; compact?: boolean }) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,8 +41,10 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
         center: coords.at(-1) ?? HOME,
         zoom: coords.length ? 9 : 5,
       });
-      map.addControl(new maplibregl.NavigationControl(), "top-right");
-      map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
+      if (!compact) {
+        map.addControl(new maplibregl.NavigationControl(), "top-right");
+        map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
+      }
 
       map.on("load", () => {
         map.addSource("seamarks", { type: "raster", tiles: [SEAMARKS_TILES], tileSize: 256, attribution: "© OpenSeaMap" });
@@ -54,7 +58,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
             type: "line",
             source: `route-${r.id}`,
             layout: { "line-join": "round" },
-            paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.5 : 0.6, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
+            paint: { "line-color": r.color, "line-width": r.strong ? 3 : r.active ? 2.5 : 1.5, "line-opacity": r.strong ? 1 : r.active ? 0.5 : 0.6, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
           });
           if (r.unrouted?.length) {
             map.addSource(`unrouted-${r.id}`, {
@@ -99,7 +103,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
             id: `harbours-${r.id}`,
             type: "circle",
             source: `harbours-${r.id}`,
-            paint: { "circle-radius": r.active ? 3.5 : 2.5, "circle-color": "#fff", "circle-stroke-color": r.color, "circle-stroke-width": 1.5 },
+            paint: { "circle-radius": r.strong ? 4.5 : r.active ? 3.5 : 2.5, "circle-color": "#fff", "circle-stroke-color": r.color, "circle-stroke-width": 1.5 },
           });
           map.on("click", `harbours-${r.id}`, (e) => {
             const f = e.features?.[0];
@@ -125,7 +129,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
         for (const p of pins) {
           const el = document.createElement("button");
           el.type = "button";
-          el.className = "rounded-full border-2 border-white bg-violet-700 px-2 py-0.5 text-xs font-semibold text-white shadow";
+          el.className = `rounded-full border-2 border-white px-2 py-0.5 text-xs font-bold text-white ${p.tone === "magenta" ? "bg-magenta" : "bg-plum"}`;
           el.textContent = p.label;
           el.setAttribute("aria-label", p.text);
           new maplibregl.Marker({ element: el, anchor: "bottom" })
@@ -136,7 +140,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
         const fitCoords = fit === "routes" && routes.length ? routes.flatMap((r) => r.coords) : coords;
         if (fitCoords.length > 1) {
           const bounds = fitCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(fitCoords[0], fitCoords[0]));
-          map.fitBounds(bounds, { padding: 40, maxZoom: 12, duration: 0 });
+          map.fitBounds(bounds, { padding: compact ? 26 : 40, maxZoom: 12, duration: 0 });
         }
       });
       return map;
@@ -151,7 +155,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
       cancelled = true;
       map?.remove();
     };
-  }, [track, routes, fit, pins]);
+  }, [track, routes, fit, pins, compact]);
 
   // MapLibre's CSS makes its container position:relative, so size it inside a positioned wrapper.
   return (

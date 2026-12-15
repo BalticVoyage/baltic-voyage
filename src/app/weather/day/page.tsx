@@ -1,16 +1,19 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
 import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { confidenceOf } from "@/lib/planner";
 import { windBand } from "@/lib/windColour";
-import { AsOf, CONF, Pill, VERDICT, WeatherTabs, clock, dayLabel, reasonText } from "../ui";
+import { passageFor } from "@/lib/windows";
+import type { Stage } from "@/lib/plan";
+import type { FullSettings, Plan } from "@/lib/planData";
+import type { Locale, Messages } from "@/lib/i18n";
+import { WindMap } from "@/components/WindMap";
+import { AsOf, CONF, Pill, VERDICT, clock, dayLabel, reasonText, windMapLabels } from "../ui";
 import { moveStage } from "../actions";
 
-const SCALE_KN = 32;
-const CHART_PX = 116;
-const px = (kn: number | null) => Math.max(2, Math.round(((kn ?? 0) / SCALE_KN) * CHART_PX));
 
 export default async function DayPage({ searchParams }: { searchParams: Promise<{ stage?: string; date?: string }> }) {
   const sp = await searchParams;
@@ -28,14 +31,14 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
   const stage = ctx?.stages[idx];
   const w = ctx?.windows.get(idx);
   const dw = w?.days.find((d) => d.day.date === date);
-  const self = `/weather/day?stage=${idx + 1}&date=${date}`;
 
   if (!ctx || !stage || !w || !dw) {
     return (
       <main className="with-tabs flex min-h-dvh flex-col">
-        <Header t={t} locale={locale} active="weather" />
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pt-5">
-          <WeatherTabs t={t} active="day" day={self} />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pt-3.5">
+          <Link href="/weather/plan" className="inline-flex min-h-11 items-center self-start text-sm font-bold">
+            {t.nextDaysTitle.replace("{n}", String(ctx?.dates.length || 5))}
+          </Link>
           <p className="rounded-2xl bg-caution-pale p-4 text-caution">{stage && ctx && !ctx.ahead.some((s) => s.index === idx) ? t.mapOutOfReach : t.weatherError}</p>
         </div>
       </main>
@@ -54,17 +57,6 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
     const k = w.hourly.times.indexOf(Math.floor(u / 3600) * 3600);
     return k >= 0 ? w.hourly.wind[k] : null;
   };
-  const hours = Array.from({ length: 24 }, (_, h) => {
-    const k = w.hourly.times.indexOf(dayStart + h * 3600);
-    const t0 = dayStart + h * 3600;
-    return {
-      kn: k >= 0 ? w.hourly.wind[k] : null,
-      lo: k >= 0 ? w.hourly.low[k] : null,
-      hi: k >= 0 ? w.hourly.high[k] : null,
-      sailing: !!b && b.verdict !== "nogo" && t0 + 3600 > b.departure && t0 < b.arrival,
-      night: t0 < dw.day.sunrise - 1800 || t0 > dw.day.sunset,
-    };
-  });
   const midT = b && b.verdict !== "nogo" ? (b.departure + b.arrival) / 2 : dayStart + 12 * 3600;
   const mk = w.hourly.times.reduce((best, x, i) => (Math.abs(x - midT) < Math.abs(w.hourly.times[best] - midT) ? i : best), 0);
   const models = Object.entries(w.hourly.byModel).map(([name, s]) => ({ name, kn: s[mk] }));
@@ -76,9 +68,12 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
 
   // Gantt of the day's departures, 06–22 local (or the whole day for night passages).
   const g0 = dayStart + (w.overnight ? 0 : 6) * 3600;
-  const gSpan = (w.overnight ? 36 : 16) * 3600;
+  const gSpan = (w.overnight ? 36 : 15) * 3600;
   const runs = dw.runs.filter((r) => r.verdict !== "unknown");
-  const ticks = w.overnight ? ["00", "12", "24", "12"] : ["06", "10", "14", "18", "22"];
+  const ticks = w.overnight ? ["00", "06", "12", "18", "24", "06", "12"] : ["06", "09", "12", "15", "18", "21"];
+  // Why the best departure is best, and from when it gets worse.
+  const motorMin = b ? Math.round((b.motorHours * 60) / 10) * 10 : 0;
+  const worse = b ? runs.find((r) => r.departure > b.departure && r.verdict !== "go" && [...r.nogo, ...r.caution].length > 0) : undefined;
 
   const limitRow = (name: string, val: number, max: number, unit: string, digits = 0) => (
     <div key={name} className="border-t border-hair py-2.5">
@@ -96,21 +91,21 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
     <main className="with-tabs flex min-h-dvh flex-col">
       <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-3.5 pb-6">
         <Link href="/weather/plan" className="inline-flex min-h-11 items-center self-start text-sm font-bold">
-          {t.backToPlan}
+          {t.nextDaysTitle.replace("{n}", String(ctx.dates.length || 5))}
         </Link>
         <p className="text-[13px] text-muted">{dayLabel(date, locale, { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1 className="mt-0.5 text-[32px] leading-[1.1] font-medium italic">{t.stageLine.replace("{from}", stage.from.name).replace("{to}", stage.to.name)}</h1>
         <p className="mt-2 text-[17px]">
           {sailable
-            ? t.leaveInAt.replace("{dep}", clock(b!.departure, w.fromOffset)).replace("{arr}", clock(b!.arrival, w.toOffset)).replace("{nm}", stage.nm.toFixed(0))
+            ? `${t.leaveInAt.replace("{dep}", clock(b!.departure, w.fromOffset)).replace("{arr}", clock(b!.arrival, w.toOffset)).replace("{nm}", stage.nm.toFixed(0))}, ${t[b!.pointOfSail]}.`
             : t.stageFacts.replace("{nm}", stage.nm.toFixed(0)).replace("{h}", stage.hours.toFixed(1))}
         </p>
         <div className="mt-2.5 flex flex-wrap gap-2">
           <Pill tone={v === "go" ? "go" : v === "caution" ? "caution" : v === "nogo" ? "nogo" : "rest"}>{t[VERDICT[v].key]}</Pill>
           <Pill tone="rest">{t[CONF[conf].key]}</Pill>
-          {inPlan && <Pill tone="rest">{t.inOurPlan}</Pill>}
+          {inPlan && <Pill tone="plum">{t.inOurPlan}</Pill>}
         </div>
-        {b && [...b.nogo, ...b.caution].length > 0 && (
+        {b && b.verdict !== "go" && [...b.nogo, ...b.caution].length > 0 && (
           <p className="mt-3 rounded-xl bg-caution-pale px-3 py-2.5 text-sm leading-snug text-caution">{[...b.nogo, ...b.caution].map((r) => reasonText(r, t)).join(". ")}</p>
         )}
 
@@ -156,7 +151,19 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
               );
             })}
           </div>
-          {sailable && <p className="mt-3 text-sm font-bold">{t.bestDepLine.replace("{t}", clock(b!.departure, w.fromOffset))}</p>}
+          {sailable && (
+            <div className="mt-3 flex flex-col gap-1.5 text-sm">
+              <p>
+                <strong>{t.bestDepWhy.replace("{t}", clock(b!.departure, w.fromOffset))}</strong>{" "}
+                {motorMin > 0 ? t.motorMin.replace("{m}", String(motorMin)) : t.noMotor}, {t.gustsUpTo.replace("{g}", b!.maxGust.toFixed(0))}.
+              </p>
+              {worse && (
+                <p className="text-muted">
+                  {t.laterWorse.replace("{t}", clock(worse.departure, w.fromOffset)).replace("{r}", [...worse.nogo, ...worse.caution].slice(0, 2).map((r) => reasonText(r, t)).join(", "))}
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         {/* 2. Against the limits */}
@@ -192,33 +199,20 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
           </section>
         )}
 
-        {/* 3. Wind across the day */}
-        <section className="mt-7">
-          <h2 className="text-[22px] font-semibold">{t.windAcrossDay}</h2>
-          <div className="relative mt-2.5 flex h-[120px] items-end gap-px rounded-xl bg-mist px-0.5" role="img" aria-label={t.chartNote}>
-            {hours.map((h, i) => (
-              <div key={i} className="relative h-full flex-1" style={{ background: h.sailing ? "#fbeaf3" : undefined }}>
-                <div className="absolute inset-x-0 bottom-0 rounded-t-[2px]" style={{ height: px(h.kn), background: windBand(h.kn), opacity: h.night ? 0.45 : 1 }} />
-                {h.lo != null && h.hi != null && <div className="absolute left-1/2 w-0.5 -translate-x-1/2 bg-ink" style={{ bottom: px(h.lo), height: Math.max(2, px(h.hi) - px(h.lo)) }} />}
-              </div>
-            ))}
-          </div>
-          <div className="flex justify-between px-0.5 pt-0.5 text-xs text-muted">
-            {["00", "06", "12", "18", "24"].map((x) => (
-              <span key={x}>{x}</span>
-            ))}
-          </div>
-          <p className="pt-1 text-[13px] text-muted">
-            {t.chartNote}
-            {day.tempMin != null && day.tempMax != null && ` ${day.tempMin.toFixed(0)}–${day.tempMax.toFixed(0)} °C.`}
-            {day.rainMm != null && day.rainMm >= 1 && ` ${day.rainMm.toFixed(0)} mm.`}
-          </p>
-          {sailable && (
-            <Link href={`/weather/map?stage=${idx + 1}&dep=${b!.departure}`} className="mt-3 flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
-              {t.hourByHourMap}
-            </Link>
-          )}
-        </section>
+        {/* 3. Wind on the way, 4. hour by hour */}
+        {sailable && (
+          <Suspense
+            fallback={
+              <section className="mt-7">
+                <h2 className="text-[22px] font-semibold">{t.windOnTheWay}</h2>
+                <div className="mt-2.5 h-[230px] animate-pulse rounded-2xl bg-mist" />
+              </section>
+            }
+          >
+            <WindOnTheWay stage={stage} plan={ctx.plan} settings={ctx.settings} departure={b!.departure} t={t} locale={locale} />
+          </Suspense>
+        )}
+        {!sailable && <p className="mt-6 text-[13px] text-muted">{[day.tempMin != null && day.tempMax != null ? `${day.tempMin.toFixed(0)}–${day.tempMax.toFixed(0)} °C` : null, day.rainMm != null && day.rainMm >= 1 ? `${day.rainMm.toFixed(0)} mm` : null].filter(Boolean).join(", ")}</p>}
 
         {/* Decide */}
         <div className="mt-7 flex flex-col gap-2">
@@ -234,27 +228,10 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
               {t.harbourDayIn.replace("{h}", stage.from.name)}
             </Link>
           )}
-          {ctx.isCrew && runs.length > 1 && (
-            <details className="rounded-[14px] border border-rule px-3.5">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center font-bold">{t.useOtherDep}</summary>
-              <div className="grid grid-cols-4 gap-1.5 pb-3.5">
-                {runs.map((r) => (
-                  <form key={r.departure} action={moveStage}>
-                    <input type="hidden" name="stage" value={idx} />
-                    <input type="hidden" name="date" value={date} />
-                    <input type="hidden" name="dep" value={r.departure} />
-                    <button
-                      aria-label={t.takeDeparture.replace("{t}", clock(r.departure, w.fromOffset))}
-                      className="flex min-h-14 w-full flex-col items-center justify-center rounded-xl leading-tight"
-                      style={{ background: r.departure === savedDep ? "#13294b" : VERDICT[r.verdict].pale, color: r.departure === savedDep ? "#fff" : VERDICT[r.verdict].ink }}
-                    >
-                      <span className="font-bold">{clock(r.departure, w.fromOffset)}</span>
-                      <span className="text-[11px]">{t.arrIn.replace("{t}", clock(r.arrival, w.toOffset))}</span>
-                    </button>
-                  </form>
-                ))}
-              </div>
-            </details>
+          {ctx.isCrew && ctx.dates.includes(date) && (
+            <Link href={`/weather/plan?change=${date}`} className="flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
+              {t.changeDay}
+            </Link>
           )}
         </div>
         <div className="mt-4">
@@ -263,5 +240,30 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
       </div>
       <Header t={t} locale={locale} active="weather" />
     </main>
+  );
+}
+
+/** The animated wind map and the passage hour by hour, loaded after the rest of the page. */
+async function WindOnTheWay({ stage, plan, settings, departure, t, locale }: { stage: Stage; plan: Plan; settings: FullSettings; departure: number; t: Messages; locale: Locale }) {
+  let p: Awaited<ReturnType<typeof passageFor>> | null = null;
+  try {
+    p = await passageFor(stage, plan.waypoints, settings, departure);
+  } catch (e) {
+    console.error("day wind map failed", e);
+  }
+  return (
+    <section className="mt-7">
+      <h2 className="text-[22px] font-semibold">{t.windOnTheWay}</h2>
+      <div className="mt-2.5">
+        {p ? (
+          <WindMap compact grid={p.grid} line={p.line} trace={p.run.trace ?? []} departure={p.run.departure} arrival={p.run.arrival} offset={p.fromOffset} locale={locale} labels={windMapLabels(t)} />
+        ) : (
+          <p className="rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
+        )}
+      </div>
+      <Link href={`/weather/map?stage=${stage.index + 1}&dep=${departure}`} className="mt-4 inline-flex min-h-11 items-center text-sm font-bold">
+        {t.hourByHourMap}
+      </Link>
+    </section>
   );
 }

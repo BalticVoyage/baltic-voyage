@@ -32,6 +32,12 @@ export type WindMapLabels = {
   starboard: string;
   port: string;
   points: Record<PointOfSail, string>;
+  courseDeg: string;
+  portSide: string;
+  starboardSide: string;
+  gybeAround: string;
+  tackAround: string;
+  steadySide: string;
 };
 
 const STEP_S = 900; // slider step: 15 min
@@ -93,8 +99,6 @@ function boatAt(trace: TraceData[], line: [number, number][], t: number) {
   return { lon: a.lon + (b.lon - a.lon) * f, lat: a.lat + (b.lat - a.lat) * f, p: f < 0.5 ? a : b, i };
 }
 
-const clock = (unix: number, offset: number, locale: string) =>
-  new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date((unix + offset) * 1000));
 
 export function WindMap({
   grid,
@@ -105,7 +109,9 @@ export function WindMap({
   offset,
   locale,
   labels,
+  compact = false,
 }: {
+  compact?: boolean;
   grid: WindGridData;
   line: [number, number][];
   trace: TraceData[];
@@ -140,7 +146,7 @@ export function WindMap({
     function setUp(container: HTMLDivElement, style: maplibregl.StyleSpecification | string) {
       const map = new maplibregl.Map({ container, style, center: line[0], zoom: 8, attributionControl: { compact: true } });
       mapRef.current = map;
-      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+      if (!compact) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
       map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
       map.on("load", () => {
         map.addSource("wind-bg", {
@@ -155,9 +161,22 @@ export function WindMap({
         });
         map.addLayer({ id: "wind-bg", type: "raster", source: "wind-bg", paint: { "raster-opacity": 0.55, "raster-fade-duration": 0 } });
         map.addSource("route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } } });
-        map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-join": "round" }, paint: { "line-color": "#0f172a", "line-width": 2, "line-dasharray": [2, 1.5] } });
+        map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-join": "round" }, paint: { "line-color": "#a3176b", "line-width": 3, "line-dasharray": [2, 1.6] } });
         map.addSource("done", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } } });
-        map.addLayer({ id: "done", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#dc2626", "line-width": 3.5 } });
+        map.addLayer({ id: "done", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#a3176b", "line-width": 3.5 } });
+        map.addSource("ends", {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: [line[0], line[line.length - 1]].map((c, i) => ({ type: "Feature", properties: { end: i }, geometry: { type: "Point", coordinates: c } })),
+          },
+        });
+        map.addLayer({
+          id: "ends",
+          type: "circle",
+          source: "ends",
+          paint: { "circle-radius": 5, "circle-color": ["case", ["==", ["get", "end"], 0], "#a3176b", "#ffffff"], "circle-stroke-color": "#a3176b", "circle-stroke-width": 2.5 },
+        });
         const lons = line.map((c) => c[0]);
         const lats = line.map((c) => c[1]);
         map.fitBounds(
@@ -165,12 +184,12 @@ export function WindMap({
             [Math.min(...lons), Math.min(...lats)],
             [Math.max(...lons), Math.max(...lats)],
           ],
-          { padding: 50, maxZoom: 11, duration: 0 },
+          { padding: compact ? 28 : 50, maxZoom: 11, duration: 0 },
         );
         const el = document.createElement("div");
-        el.className = "flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-red-600 text-base shadow-lg";
-        el.textContent = "⛵";
-        boatRef.current = new maplibregl.Marker({ element: el }).setLngLat(line[0]).addTo(map);
+        // The boat from above, bow up, turned to its course.
+        el.innerHTML = '<svg width="26" height="26" viewBox="-13 -13 26 26" aria-hidden="true"><path d="M0 -12 C6 -5 6 6 4 11 L-4 11 C-6 6 -6 -5 0 -12Z" fill="#a3176b" stroke="#fff" stroke-width="2"/></svg>';
+        boatRef.current = new maplibregl.Marker({ element: el, rotationAlignment: "map" }).setLngLat(line[0]).addTo(map);
         setReady(true);
       });
       return map;
@@ -186,7 +205,7 @@ export function WindMap({
       map?.remove();
       mapRef.current = null;
     };
-  }, [line, bounds]);
+  }, [line, bounds, compact]);
 
   // Colour background for the current time (recomputed when the slider moves).
   useEffect(() => {
@@ -218,6 +237,7 @@ export function WindMap({
     // Boat and the part of the route already sailed.
     const pos = boatAt(trace, line, t);
     boatRef.current?.setLngLat([pos.lon, pos.lat]);
+    if (pos.p) boatRef.current?.setRotation(pos.p.course);
     const done = t <= departure ? [] : [...trace.slice(0, pos.i).map((p) => [p.lon, p.lat] as [number, number]), [pos.lon, pos.lat] as [number, number]];
     (map.getSource("done") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [line[0], ...done] } });
   }, [t, ready, grid, bounds, trace, line, departure]);
@@ -308,66 +328,62 @@ export function WindMap({
 
   const pos = boatAt(trace, line, t);
   const here = windAt(grid, pos.lat, pos.lon, t);
-  const status = t < departure ? labels.inHarbour : t >= arrival ? labels.arrived : null;
+  const hm = (unix: number) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date((unix + offset) * 1000));
+  const kn = pos.p ? pos.p.tws : here?.kn;
+  const from = pos.p ? pos.p.twd : here?.from;
+  const done = Math.max(0, Math.min(100, ((t - start) / Math.max(1, end - start)) * 100));
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="relative h-[60vh] overflow-hidden rounded-xl border border-rule">
+    <div className="flex flex-col">
+      <div className={`relative overflow-hidden rounded-2xl bg-mist ${compact ? "h-[230px]" : "h-[60vh]"}`}>
         <div className="absolute inset-0">
           <div ref={box} className="h-full w-full" />
         </div>
         <canvas ref={canvas} className="pointer-events-none absolute inset-0 h-full w-full" />
-        <Legend label={labels.legend} />
+        <p className="pointer-events-none absolute top-2.5 left-3 rounded-full bg-white px-2.5 py-1.5 text-[13px] font-bold tabular-nums">
+          {hm(t)}
+          {kn != null && from != null && `, ${compass(from)} ${Math.round(kn)} kn`}
+        </p>
+        {!compact && <Legend label={labels.legend} />}
       </div>
 
-      <div className="rounded-2xl bg-white p-3 border border-rule">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              if (!playing && t >= end) setT(start);
-              setPlaying((p) => !p);
-            }}
-            aria-label={playing ? labels.pause : labels.play}
-            title={playing ? labels.pause : labels.play}
-            className="h-9 w-9 shrink-0 rounded-full bg-sky-800 text-white"
-          >
-            {playing ? "⏸" : "▶"}
-          </button>
-          <input
-            type="range"
-            min={start}
-            max={end}
-            step={STEP_S}
-            value={t}
-            onChange={(e) => {
-              setPlaying(false);
-              setT(Number(e.target.value));
-            }}
-            className="min-w-0 flex-1 accent-sky-800"
-            aria-label="time"
-          />
-        </div>
-        <p className="mt-2 text-sm font-semibold text-slate-900">{clock(t, offset, locale)}</p>
-        <p className="text-sm text-slate-700">
-          {status ? (
-            <>
-              {status.replace("{time}", clock(t < departure ? departure : arrival, offset, locale))}
-              {here && ` · ${labels.wind} ${here.kn.toFixed(0)} kn ${Math.round(here.from)}°`}
-            </>
-          ) : pos.p ? (
-            <>
-              ⛵ {labels.boat} {pos.p.kn.toFixed(1)} kn {pos.p.motoring ? `(${labels.motoring})` : `(${labels.sailing})`} · {labels.wind} {pos.p.tws.toFixed(0)} kn,{" "}
-              {labels.gust} {pos.p.gust.toFixed(0)} kn · {labels.angle} {Math.round(pos.p.twa)}° ({labels.points[pointOfSail(pos.p.twa)]})
-            </>
-          ) : null}
-        </p>
+      <div className="mt-2.5 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (!playing && t >= end) setT(start);
+            setPlaying((p) => !p);
+          }}
+          aria-label={playing ? labels.pause : labels.play}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-white"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            {playing ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <path d="M7 4 L20 12 L7 20Z" />}
+          </svg>
+        </button>
+        <input
+          type="range"
+          min={start}
+          max={end}
+          step={STEP_S}
+          value={t}
+          onChange={(e) => {
+            setPlaying(false);
+            setT(Number(e.target.value));
+          }}
+          className="wx-range min-w-0 flex-1"
+          style={{ background: `linear-gradient(to right, #a3176b ${done}%, #dcebf3 ${done}%)` }}
+          aria-label={labels.time}
+          aria-valuetext={hm(t)}
+        />
+        <span className="text-[13px] text-muted tabular-nums">{hm(arrival)}</span>
       </div>
+
       <HourlyTable
         trace={trace}
         departure={departure}
         arrival={arrival}
-        offset={offset}
-        locale={locale}
+        hm={hm}
         labels={labels}
         current={t}
         onPick={(x) => {
@@ -379,70 +395,77 @@ export function WindMap({
   );
 }
 
-/** Boat seen from above, bow up; the arrow shows where the wind comes from relative to the bow. */
-function WindGlyph({ course, twd }: { course: number; twd: number }) {
+/** Boat seen from above, bow up; the magenta arrow shows where the wind comes from relative to the bow. */
+function WindGlyph({ course, twd, label }: { course: number; twd: number; label: string }) {
   const rel = ((twd - course) % 360 + 360) % 360;
   return (
-    <svg width="30" height="30" viewBox="-15 -15 30 30" aria-hidden className="shrink-0">
-      <path d="M0,-8 C4,-4 4,4 3,8 L-3,8 C-4,4 -4,-4 0,-8Z" fill="#e2e8f0" stroke="#475569" strokeWidth="1" />
+    <svg width="46" height="46" viewBox="-24 -24 48 48" role="img" aria-label={label} className="shrink-0">
+      <circle r="22" fill="#f2f7fa" />
+      <path d="M0 -12 C6 -6 6 6 4 12 L-4 12 C-6 6 -6 -6 0 -12Z" fill="#fff" stroke="#13294b" strokeWidth="1.5" />
       <g transform={`rotate(${rel})`}>
-        <line x1="0" y1="-14" x2="0" y2="-9.5" stroke="#257de0" strokeWidth="2" />
-        <path d="M-2.6,-11 L0,-7.5 L2.6,-11Z" fill="#257de0" />
+        <line x1="0" y1="-23" x2="0" y2="-15" stroke="#a3176b" strokeWidth="2.5" />
+        <path d="M-4 -18 L0 -12 L4 -18Z" fill="#a3176b" />
       </g>
     </svg>
   );
 }
 
-function HourlyTable({ trace, departure, arrival, offset, locale, labels, current, onPick }: { trace: TraceData[]; departure: number; arrival: number; offset: number; locale: string; labels: WindMapLabels; current: number; onPick: (t: number) => void }) {
+function HourlyTable({ trace, departure, arrival, hm, labels, current, onPick }: { trace: TraceData[]; departure: number; arrival: number; hm: (u: number) => string; labels: WindMapLabels; current: number; onPick: (t: number) => void }) {
   const rows = hourlyRows(trace, departure, arrival);
   if (!rows.length) return null;
-  const hm = (unix: number) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date((unix + offset) * 1000));
   const near = rows.reduce((b, r, i) => (Math.abs(r.at - current) < Math.abs(rows[b].at - current) ? i : b), 0);
+  const sideName = (x: "port" | "starboard") => (x === "port" ? labels.portSide : labels.starboardSide);
+  // One line on what changes: the first time the wind comes over the other side (tack or gybe).
+  const sailed = rows.filter((r) => !r.motoring);
+  let note: string | null = null;
+  for (let i = 1; i < sailed.length && !note; i++) {
+    const a = windSide(sailed[i - 1].course, sailed[i - 1].twd);
+    const b = windSide(sailed[i].course, sailed[i].twd);
+    if (a && b && a !== b) {
+      const at = (sailed[i - 1].at + sailed[i].at) / 2;
+      note = (sailed[i].twa > 90 ? labels.gybeAround : labels.tackAround).replace("{side}", sideName(b)).replace("{t}", hm(Math.round(at / 1800) * 1800));
+    }
+  }
+  if (!note) {
+    const side = sailed.map((r) => windSide(r.course, r.twd)).find(Boolean);
+    note = side ? labels.steadySide.replace("{side}", sideName(side)) : labels.hourlyHint;
+  }
   return (
-    <section className="rounded-2xl bg-white p-3 border border-rule">
-      <h2 className="font-semibold text-slate-900">{labels.hourly}</h2>
-      <p className="text-xs text-slate-600">{labels.hourlyHint}</p>
-      <table className="mt-2 w-full text-sm">
-        <thead>
-          <tr className="text-left text-xs text-slate-500">
-            <th className="py-1 font-normal">{labels.time}</th>
-            <th className="font-normal">{labels.course}</th>
-            <th className="font-normal">{labels.wind}</th>
-            <th className="font-normal">{labels.angle}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => {
-            const side = windSide(r.course, r.twd);
-            const pos = pointOfSail(r.twa);
-            return (
-              <tr key={r.at} onClick={() => onPick(r.at)} className={`cursor-pointer border-t border-slate-100 align-middle ${i === near && current >= departure && current <= arrival ? "bg-sky-50" : ""}`}>
-                <td className="py-1.5 pr-1 font-semibold tabular-nums text-slate-900">{hm(r.at)}</td>
-                <td className="pr-1">
-                  <span className="flex items-center gap-1">
-                    <WindGlyph course={r.course} twd={r.twd} />
-                    <span className="tabular-nums">
-                      {Math.round(r.course)}° <span className="text-xs text-slate-500">{compass(r.course)}</span>
-                    </span>
+    <section className="mt-6">
+      <h2 className="text-[22px] font-semibold">{labels.hourly}</h2>
+      <p className="mt-1 text-sm text-muted">{note}</p>
+      <ol className="mt-2">
+        {rows.map((r, i) => {
+          const side = windSide(r.course, r.twd);
+          const pos = pointOfSail(r.twa);
+          const on = i === near && current >= departure && current <= arrival;
+          return (
+            <li key={r.at}>
+              <button
+                type="button"
+                onClick={() => onPick(r.at)}
+                aria-current={on ? "true" : undefined}
+                className={`grid w-full grid-cols-[50px_50px_minmax(0,1fr)_66px] items-center gap-2 border-t border-hair py-2.5 text-left ${on ? "bg-mist" : ""}`}
+              >
+                <span className="text-[17px] font-bold tabular-nums">{hm(r.at)}</span>
+                <WindGlyph course={r.course} twd={r.twd} label={`${labels.wind} ${Math.round(r.twa)}°${side ? `, ${sideName(side)}` : ""}`} />
+                <span className="min-w-0">
+                  <span className="block text-base font-bold">{r.motoring ? labels.motor.charAt(0).toUpperCase() + labels.motor.slice(1) : labels.points[pos]}</span>
+                  <span className="block text-[13px] text-muted">
+                    {Math.round(r.twa)}°{side ? ` ${sideName(side)}` : ""}, {labels.courseDeg.replace("{v}", String(Math.round(r.course)))}
                   </span>
-                </td>
-                <td className="pr-1 tabular-nums">
-                  {Math.round(r.tws)} kn <span className="text-xs text-slate-500">({Math.round(r.gust)})</span>
-                  <span className="block text-xs text-slate-500">
-                    {labels.from} {compass(r.twd)} {Math.round(r.twd)}°
+                </span>
+                <span className="text-right">
+                  <span className="block text-[17px] font-bold">
+                    {compass(r.twd)} {Math.round(r.tws)}
                   </span>
-                </td>
-                <td>
-                  <span className="font-semibold text-slate-900">{labels.points[pos]}</span>
-                  <span className="block text-xs text-slate-600">
-                    {Math.round(r.twa)}°{side ? ` ${side === "starboard" ? labels.starboard : labels.port}` : ""} · {r.motoring ? labels.motor : `${r.kn.toFixed(1)} kn`}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <span className="block text-[13px] text-muted tabular-nums">{r.kn.toFixed(1)} kn</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
@@ -451,7 +474,7 @@ function Legend({ label }: { label: string }) {
   const stops = [0, 5, 10, 15, 20, 25, 30, 35];
   const grad = SCALE.map(([k, c]) => `rgb(${c.join(",")}) ${(k / 40) * 100}%`).join(",");
   return (
-    <div className="pointer-events-none absolute right-2 bottom-8 rounded bg-white/85 px-2 py-1 text-[10px] text-slate-700 shadow">
+    <div className="pointer-events-none absolute right-2 bottom-8 rounded-lg bg-white/90 px-2 py-1 text-[10px] text-muted">
       <p className="mb-0.5">{label}</p>
       <div className="h-2 w-40 rounded" style={{ background: `linear-gradient(to right, ${grad})` }} />
       <div className="flex w-40 justify-between">

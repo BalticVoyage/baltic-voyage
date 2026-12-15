@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Locale, Messages } from "@/lib/i18n";
 import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
 import type { Confidence } from "@/lib/planner";
+import type { WindMapLabels } from "@/components/WindMap";
 
 export const VERDICT: Record<Verdict, { cls: string; solid: string; pale: string; ink: string; key: "verdictGo" | "verdictCaution" | "verdictNogo" | "verdictUnknown" }> = {
   go: { cls: "bg-go-pale text-go", solid: "#1f7a63", pale: "#e3f1ec", ink: "#155c4c", key: "verdictGo" },
@@ -107,3 +108,34 @@ export function Pill({ tone, children }: { tone: "go" | "caution" | "nogo" | "re
   const cls = { go: "bg-go-pale text-go", caution: "bg-caution-pale text-caution", nogo: "bg-nogo-pale text-nogo", rest: "bg-rest-pale text-ink", plum: "bg-plum text-white" }[tone];
   return <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold whitespace-nowrap ${cls}`}>{children}</span>;
 }
+
+/** Texts for the wind map and its hour-by-hour rows. */
+export const windMapLabels = (t: Messages): WindMapLabels => ({
+  play: t.playPassage,
+  pause: t.pause,
+  boat: t.boat,
+  wind: t.windWord,
+  angle: t.angle,
+  gust: t.gustWord,
+  sailing: t.sailing,
+  motoring: t.motoring,
+  inHarbour: t.inHarbour,
+  arrived: t.arrived,
+  legend: t.windLegend,
+  hourly: t.hourlyTitle,
+  hourlyHint: t.hourlyHint,
+  time: t.timeWord,
+  course: t.courseWord,
+  boatSpeed: t.boatSpeed,
+  from: t.windFrom,
+  motor: t.motorWord,
+  starboard: t.starboardTack,
+  port: t.portTack,
+  points: { beat: t.posBeat, closeHauled: t.posCloseHauled, beamReach: t.posBeamReach, broadReach: t.posBroadReach, run: t.posRun },
+  courseDeg: t.courseDeg,
+  portSide: t.portSide,
+  starboardSide: t.starboardSide,
+  gybeAround: t.gybeAround,
+  tackAround: t.tackAround,
+  steadySide: t.steadySide,
+});

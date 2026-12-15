@@ -49,8 +49,8 @@ export async function savePlan(formData: FormData) {
     if (error) throw new Error(error.message);
   }
   await resetAlertBaseline();
-  revalidatePath("/weather");
-  redirect("/weather");
+  revalidatePath("/weather", "layout");
+  redirect("/weather/plan");
 }
 
 /** Sail one stage on another day; the stages after it move along to the next good days. */

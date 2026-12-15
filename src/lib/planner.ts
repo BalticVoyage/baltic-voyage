@@ -85,7 +85,8 @@ export function planDays(stages: Stage[], wx: Map<number, StageWx>, dates: strin
     if (fix === "stay") {
       streak = 0;
       const w = wx.get(st.index);
-      return out.push({ date, legs: [], fixed: true, stay: { at: st.from, why: "chosen", best: w && pickRun(w, date, opt, s), stage: st } });
+      // A day we would rest anyway keeps its reason (night passage, planned nights); else it is our choice.
+      return out.push({ date, legs: [], fixed: true, stay: { at: st.from, why: i <= restUntil ? restWhy : "chosen", best: w && pickRun(w, date, opt, s), stage: st } });
     }
     if (fix !== undefined) {
       // Sail by hand: the chosen departure, else the best of the day, whatever the option thinks of it.

@@ -10,7 +10,9 @@ import { KIND_KEY, dayTitle } from "@/components/log/labels";
 import { isCrewUser } from "@/lib/crew";
 import { POST_COLS, toPosts } from "@/lib/posts";
 import { hm, loadEvents, loadLogDays, logLines, voyageDay, type LogDayRow } from "@/lib/logView";
-import { loadSettings } from "@/lib/planData";
+import { loadPlans, loadSettings } from "@/lib/planData";
+import { buildStages, progressAlongRoute } from "@/lib/plan";
+import { RouteRibbon } from "@/components/journal/RouteRibbon";
 import { compass } from "@/lib/weather";
 import { localDate } from "@/lib/tz";
 
@@ -25,7 +27,14 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const db = await createClient();
   const { data: auth } = await db.auth.getUser();
   const userId = auth.user?.id ?? "";
-  const [isCrew, logDays, settings, { data: postDays }] = await Promise.all([isCrewUser(), loadLogDays(db), loadSettings(db), db.from("posts").select("id, day, created_at")]);
+  const [isCrew, logDays, settings, { data: postDays }, plans, { data: trackRows }] = await Promise.all([
+    isCrewUser(),
+    loadLogDays(db),
+    loadSettings(db),
+    db.from("posts").select("id, day, created_at"),
+    loadPlans(db),
+    db.rpc("track_points", { p_bucket_minutes: 10 }),
+  ]);
 
   // A post belongs to the day it was written for, else to the day it was written (boat time).
   const dayOfPost = (p: { day: string | null; created_at: string }) => p.day ?? localDate(Date.parse(p.created_at) / 1000, "Europe/Copenhagen");
@@ -47,10 +56,15 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   }
 
   const startDate = settings?.startDate as string | undefined;
-  const voyage = logDays.filter((d) => voyageDay(d.day, startDate) != null);
-  const nmTotal = voyage.reduce((a, d) => a + (d.kind === "sail" || d.kind === "mixed" ? d.nm : 0), 0);
-  const harbours = new Set(voyage.flatMap((d) => [d.from_name, d.to_name]).filter(Boolean)).size;
-  const sailingDays = voyage.filter((d) => d.kind === "sail" || d.kind === "mixed").length;
+  // Where we are on the whole route: nm sailed along it, harbours reached and still to come.
+  const active = plans.find((p) => p.isActive) ?? plans[0];
+  const stages = active && settings ? buildStages(active.waypoints, settings) : [];
+  const routeNm = stages.reduce((a, s) => a + s.nm, 0);
+  const track = ((trackRows ?? []) as { lat: number; lon: number }[]).map((p) => ({ lat: p.lat, lon: p.lon }));
+  const alongNm = active && settings && track.length ? Math.min(routeNm, progressAlongRoute(active.waypoints, track, settings).nm) : 0;
+  const ends = stages.reduce<number[]>((acc, s) => [...acc, (acc.at(-1) ?? 0) + s.nm], [0]);
+  const reached = ends.filter((e) => e <= alongNm + 0.5).length;
+  const fmt = (n: number) => Math.round(n).toLocaleString(locale);
   const q = (v: string, b?: string | null) => `/journal?${new URLSearchParams({ ...(v === "log" ? { view: "log" } : {}), ...(b ? { before: b } : {}) })}`;
   const short = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { ...o, timeZone: "UTC" });
 
@@ -73,10 +87,19 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
               ))}
             </div>
           </div>
-          {voyage.length > 0 && (
-            <p className="text-sm text-muted">
-              {t.voyageSoFar.replace("{nm}", String(Math.round(nmTotal))).replace("{days}", String(sailingDays)).replace("{h}", String(harbours))}
-            </p>
+          {routeNm > 0 && (
+            <div className="flex flex-col gap-1">
+              <RouteRibbon
+                done={alongNm / routeNm}
+                harbours={ends.map((e) => e / routeNm)}
+                label={t.ribbonLabel.replace("{h}", String(reached)).replace("{n}", String(ends.length)).replace("{nm}", fmt(alongNm)).replace("{total}", fmt(routeNm))}
+              />
+              <p className="text-sm text-muted">
+                {alongNm >= 1
+                  ? t.voyageOf.replace("{nm}", fmt(alongNm)).replace("{total}", fmt(routeNm)).replace("{h}", String(reached)).replace("{left}", String(ends.length - reached))
+                  : t.routeAhead.replace("{total}", fmt(routeNm)).replace("{n}", String(ends.length))}
+              </p>
+            </div>
           )}
         </header>
 

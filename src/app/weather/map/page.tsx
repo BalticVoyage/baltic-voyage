@@ -6,6 +6,7 @@ import { loadBoatPosition, loadPlans, loadSettings } from "@/lib/planData";
 import { buildStages } from "@/lib/plan";
 import { passageFor, type Passage } from "@/lib/windows";
 import { WindMap } from "@/components/WindMap";
+import { clock, windMapLabels } from "../ui";
 
 export default async function WindMapPage({ searchParams }: { searchParams: Promise<{ stage?: string; dep?: string }> }) {
   const sp = await searchParams;
@@ -28,18 +29,19 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
       console.error("wind map failed", e, (e as { cause?: unknown })?.cause);
     }
   }
+  const date = passage ? new Date((passage.run.departure + passage.fromOffset) * 1000).toISOString().slice(0, 10) : null;
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
-      <Header t={t} locale={locale} active="weather" />
-      <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
-        <Link href="/weather" className="text-sm text-sky-800 underline">
-          ← {t.backToWeather}
+      <div className="mx-auto flex w-full max-w-3xl flex-col px-5 pt-3.5 pb-6">
+        <Link href={date ? `/weather/day?stage=${idx + 1}&date=${date}` : "/weather/plan"} className="inline-flex min-h-11 items-center self-start text-sm font-bold">
+          {t.nextDaysTitle.replace("{n}", "5")}
         </Link>
-        {stage && (
-          <h1 className="text-lg font-semibold text-slate-900">
-            {t.windMap}: {stage.from.name} → {stage.to.name}
-          </h1>
+        {stage && <h1 className="mt-0.5 text-[32px] leading-[1.1] font-medium italic">{t.stageLine.replace("{from}", stage.from.name).replace("{to}", stage.to.name)}</h1>}
+        {passage && (
+          <p className="mt-2 mb-4 text-[17px]">
+            {t.leaveInAt.replace("{dep}", clock(passage.run.departure, passage.fromOffset)).replace("{arr}", clock(passage.run.arrival, passage.toOffset)).replace("{nm}", passage.stage.nm.toFixed(0))}
+          </p>
         )}
         {passage ? (
           <WindMap
@@ -50,37 +52,16 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
             arrival={passage.run.arrival}
             offset={passage.fromOffset}
             locale={locale}
-            labels={{
-              play: t.play,
-              pause: t.pause,
-              boat: t.boat,
-              wind: t.windWord,
-              angle: t.angle,
-              gust: t.gustWord,
-              sailing: t.sailing,
-              motoring: t.motoring,
-              inHarbour: t.inHarbour,
-              arrived: t.arrived,
-              legend: t.windLegend,
-              hourly: t.hourlyTitle,
-              hourlyHint: t.hourlyHint,
-              time: t.timeWord,
-              course: t.courseWord,
-              boatSpeed: t.boatSpeed,
-              from: t.windFrom,
-              motor: t.motorWord,
-              starboard: t.starboardTack,
-              port: t.portTack,
-              points: { beat: t.posBeat, closeHauled: t.posCloseHauled, beamReach: t.posBeamReach, broadReach: t.posBroadReach, run: t.posRun },
-            }}
+            labels={windMapLabels(t)}
           />
         ) : !inReach ? (
-          <p className="rounded-xl bg-amber-50 p-4 text-amber-900">{t.mapOutOfReach}</p>
+          <p className="mt-4 rounded-2xl bg-caution-pale p-4 text-caution">{t.mapOutOfReach}</p>
         ) : (
-          <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
+          <p className="mt-4 rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
         )}
-        <p className="text-xs text-slate-500">{t.windMapNote}</p>
+        <p className="mt-4 text-xs text-muted">{t.windMapNote}</p>
       </div>
+      <Header t={t} locale={locale} active="weather" />
     </main>
   );
 }
