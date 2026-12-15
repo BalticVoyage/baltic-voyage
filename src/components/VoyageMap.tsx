@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
+import { loadChartStyle, SEAMARKS_MINZOOM, SEAMARKS_TILES } from "@/lib/chartStyle";
 
 export type TrackPoint = { t: string; lat: number; lon: number; kn: number | null };
 export type MapRoute = {
@@ -15,9 +16,7 @@ export type MapRoute = {
   warnings?: { lat: number; lon: number; text: string }[];
 };
 
-// Free, key-less base map + OpenSeaMap seamarks (buoys, lights, harbours).
-const BASE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
-const SEAMARKS = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png";
+// Free, key-less base map recoloured as a sea chart + OpenSeaMap seamarks (buoys, lights, harbour icons).
 const HOME: [number, number] = [12.42, 55.63]; // Brøndby Havn
 
 // Worker file copied to public/ at build time (scripts/copy-maplibre-worker.mjs).
@@ -30,115 +29,128 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [] }: { tr
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!container.current) return;
-    const coords = track.map((p) => [p.lon, p.lat] as [number, number]);
-    const map = new maplibregl.Map({
-      container: container.current,
-      style: BASE_STYLE,
-      center: coords.at(-1) ?? HOME,
-      zoom: coords.length ? 9 : 5,
-    });
-    map.addControl(new maplibregl.NavigationControl(), "top-right");
-    map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
+    const box = container.current;
+    if (!box) return;
+    function draw(box: HTMLDivElement, style: maplibregl.StyleSpecification | string) {
+      const coords = track.map((p) => [p.lon, p.lat] as [number, number]);
+      const map = new maplibregl.Map({
+        container: box,
+        style,
+        center: coords.at(-1) ?? HOME,
+        zoom: coords.length ? 9 : 5,
+      });
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
 
-    map.on("load", () => {
-      map.addSource("seamarks", { type: "raster", tiles: [SEAMARKS], tileSize: 256, attribution: "© OpenSeaMap" });
-      map.addLayer({ id: "seamarks", type: "raster", source: "seamarks", minzoom: 9 });
+      map.on("load", () => {
+        map.addSource("seamarks", { type: "raster", tiles: [SEAMARKS_TILES], tileSize: 256, attribution: "© OpenSeaMap" });
+        map.addLayer({ id: "seamarks", type: "raster", source: "seamarks", minzoom: SEAMARKS_MINZOOM });
 
-      // Planned routes underneath the track: active solid, alternatives dashed.
-      for (const r of [...routes].sort((a, b) => Number(a.active) - Number(b.active))) {
-        map.addSource(`route-${r.id}`, { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: r.coords } } });
-        map.addLayer({
-          id: `route-${r.id}`,
-          type: "line",
-          source: `route-${r.id}`,
-          layout: { "line-join": "round" },
-          paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.8 : 0.5, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
-        });
-        if (r.unrouted?.length) {
-          map.addSource(`unrouted-${r.id}`, {
-            type: "geojson",
-            data: { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: r.unrouted } },
-          });
+        // Planned routes underneath the track: active solid, alternatives dashed.
+        for (const r of [...routes].sort((a, b) => Number(a.active) - Number(b.active))) {
+          map.addSource(`route-${r.id}`, { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: r.coords } } });
           map.addLayer({
-            id: `unrouted-${r.id}`,
+            id: `route-${r.id}`,
             type: "line",
-            source: `unrouted-${r.id}`,
-            layout: { "line-cap": "round" },
-            paint: { "line-color": "#f59e0b", "line-width": 4, "line-dasharray": [0.5, 1.5] },
+            source: `route-${r.id}`,
+            layout: { "line-join": "round" },
+            paint: { "line-color": r.color, "line-width": r.active ? 2.5 : 1.5, "line-opacity": r.active ? 0.8 : 0.5, ...(r.active ? {} : { "line-dasharray": [2, 2] }) },
           });
-        }
-        if (r.warnings?.length) {
-          map.addSource(`warnings-${r.id}`, {
+          if (r.unrouted?.length) {
+            map.addSource(`unrouted-${r.id}`, {
+              type: "geojson",
+              data: { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: r.unrouted } },
+            });
+            map.addLayer({
+              id: `unrouted-${r.id}`,
+              type: "line",
+              source: `unrouted-${r.id}`,
+              layout: { "line-cap": "round" },
+              paint: { "line-color": "#f59e0b", "line-width": 4, "line-dasharray": [0.5, 1.5] },
+            });
+          }
+          if (r.warnings?.length) {
+            map.addSource(`warnings-${r.id}`, {
+              type: "geojson",
+              data: {
+                type: "FeatureCollection",
+                features: r.warnings.map((w) => ({ type: "Feature", properties: { text: w.text }, geometry: { type: "Point", coordinates: [w.lon, w.lat] } })),
+              },
+            });
+            map.addLayer({
+              id: `warnings-${r.id}`,
+              type: "circle",
+              source: `warnings-${r.id}`,
+              paint: { "circle-radius": 5, "circle-color": "#f59e0b", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+            });
+            map.on("click", `warnings-${r.id}`, (e) => {
+              const f = e.features?.[0];
+              if (f) new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setText(String(f.properties?.text)).addTo(map);
+            });
+          }
+          map.addSource(`harbours-${r.id}`, {
             type: "geojson",
             data: {
               type: "FeatureCollection",
-              features: r.warnings.map((w) => ({ type: "Feature", properties: { text: w.text }, geometry: { type: "Point", coordinates: [w.lon, w.lat] } })),
+              features: r.harbours.map((h) => ({ type: "Feature", properties: { name: h.name }, geometry: { type: "Point", coordinates: [h.lon, h.lat] } })),
             },
           });
           map.addLayer({
-            id: `warnings-${r.id}`,
+            id: `harbours-${r.id}`,
             type: "circle",
-            source: `warnings-${r.id}`,
-            paint: { "circle-radius": 5, "circle-color": "#f59e0b", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+            source: `harbours-${r.id}`,
+            paint: { "circle-radius": r.active ? 3.5 : 2.5, "circle-color": "#fff", "circle-stroke-color": r.color, "circle-stroke-width": 1.5 },
           });
-          map.on("click", `warnings-${r.id}`, (e) => {
+          map.on("click", `harbours-${r.id}`, (e) => {
             const f = e.features?.[0];
-            if (f) new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setText(String(f.properties?.text)).addTo(map);
+            if (f) new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties?.name)).addTo(map);
           });
         }
-        map.addSource(`harbours-${r.id}`, {
-          type: "geojson",
-          data: {
-            type: "FeatureCollection",
-            features: r.harbours.map((h) => ({ type: "Feature", properties: { name: h.name }, geometry: { type: "Point", coordinates: [h.lon, h.lat] } })),
-          },
-        });
+
+        map.addSource("track", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } });
         map.addLayer({
-          id: `harbours-${r.id}`,
-          type: "circle",
-          source: `harbours-${r.id}`,
-          paint: { "circle-radius": r.active ? 3.5 : 2.5, "circle-color": "#fff", "circle-stroke-color": r.color, "circle-stroke-width": 1.5 },
+          id: "track",
+          type: "line",
+          source: "track",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#dc2626", "line-width": 3 },
         });
-        map.on("click", `harbours-${r.id}`, (e) => {
-          const f = e.features?.[0];
-          if (f) new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties?.name)).addTo(map);
-        });
-      }
 
-      map.addSource("track", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } });
-      map.addLayer({
-        id: "track",
-        type: "line",
-        source: "track",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#dc2626", "line-width": 3 },
+        const last = coords.at(-1);
+        if (last) {
+          const el = document.createElement("div");
+          el.className = "h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow";
+          new maplibregl.Marker({ element: el }).setLngLat(last).addTo(map);
+        }
+        for (const p of pins) {
+          const el = document.createElement("button");
+          el.type = "button";
+          el.className = "rounded-full border-2 border-white bg-violet-700 px-2 py-0.5 text-xs font-semibold text-white shadow";
+          el.textContent = p.label;
+          el.setAttribute("aria-label", p.text);
+          new maplibregl.Marker({ element: el, anchor: "bottom" })
+            .setLngLat([p.lon, p.lat])
+            .setPopup(new maplibregl.Popup({ closeButton: false, offset: 18, maxWidth: "260px" }).setText(p.text))
+            .addTo(map);
+        }
+        const fitCoords = fit === "routes" && routes.length ? routes.flatMap((r) => r.coords) : coords;
+        if (fitCoords.length > 1) {
+          const bounds = fitCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(fitCoords[0], fitCoords[0]));
+          map.fitBounds(bounds, { padding: 40, maxZoom: 12, duration: 0 });
+        }
       });
-
-      const last = coords.at(-1);
-      if (last) {
-        const el = document.createElement("div");
-        el.className = "h-4 w-4 rounded-full border-2 border-white bg-red-600 shadow";
-        new maplibregl.Marker({ element: el }).setLngLat(last).addTo(map);
-      }
-      for (const p of pins) {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.className = "rounded-full border-2 border-white bg-violet-700 px-2 py-0.5 text-xs font-semibold text-white shadow";
-        el.textContent = p.label;
-        el.setAttribute("aria-label", p.text);
-        new maplibregl.Marker({ element: el, anchor: "bottom" })
-          .setLngLat([p.lon, p.lat])
-          .setPopup(new maplibregl.Popup({ closeButton: false, offset: 18, maxWidth: "260px" }).setText(p.text))
-          .addTo(map);
-      }
-      const fitCoords = fit === "routes" && routes.length ? routes.flatMap((r) => r.coords) : coords;
-      if (fitCoords.length > 1) {
-        const bounds = fitCoords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(fitCoords[0], fitCoords[0]));
-        map.fitBounds(bounds, { padding: 40, maxZoom: 12, duration: 0 });
-      }
+      return map;
+    }
+    let map: maplibregl.Map | null = null;
+    let cancelled = false;
+    loadChartStyle().then((style) => {
+      if (cancelled) return;
+      map = draw(box, style);
     });
-    return () => map.remove();
+    return () => {
+      cancelled = true;
+      map?.remove();
+    };
   }, [track, routes, fit, pins]);
 
   // MapLibre's CSS makes its container position:relative, so size it inside a positioned wrapper.

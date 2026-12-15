@@ -2,6 +2,7 @@
 import { SCALE, windRgb as colour } from "@/lib/windColour";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
+import { loadChartStyle } from "@/lib/chartStyle";
 import { compass, hourlyRows, pointOfSail, windSide, type PointOfSail } from "@/lib/pointOfSail";
 
 // Wind on the map like PredictWind/Windy: colour by speed, animated particles moving with the wind,
@@ -33,7 +34,6 @@ export type WindMapLabels = {
   points: Record<PointOfSail, string>;
 };
 
-const BASE_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const STEP_S = 900; // slider step: 15 min
 
 /** Wind at a place and time: speed (kn) and the direction it blows TOWARDS as east/north components. */
@@ -134,45 +134,56 @@ export function WindMap({
 
   // Map, route, boat.
   useEffect(() => {
-    if (!box.current) return;
+    const el0 = box.current;
+    if (!el0) return;
     maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
-    const map = new maplibregl.Map({ container: box.current, style: BASE_STYLE, center: line[0], zoom: 8, attributionControl: { compact: true } });
-    mapRef.current = map;
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
-    map.on("load", () => {
-      map.addSource("wind-bg", {
-        type: "image",
-        url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
-        coordinates: [
-          [bounds.w, bounds.n],
-          [bounds.e, bounds.n],
-          [bounds.e, bounds.s],
-          [bounds.w, bounds.s],
-        ],
+    function setUp(container: HTMLDivElement, style: maplibregl.StyleSpecification | string) {
+      const map = new maplibregl.Map({ container, style, center: line[0], zoom: 8, attributionControl: { compact: true } });
+      mapRef.current = map;
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
+      map.on("load", () => {
+        map.addSource("wind-bg", {
+          type: "image",
+          url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+          coordinates: [
+            [bounds.w, bounds.n],
+            [bounds.e, bounds.n],
+            [bounds.e, bounds.s],
+            [bounds.w, bounds.s],
+          ],
+        });
+        map.addLayer({ id: "wind-bg", type: "raster", source: "wind-bg", paint: { "raster-opacity": 0.55, "raster-fade-duration": 0 } });
+        map.addSource("route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } } });
+        map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-join": "round" }, paint: { "line-color": "#0f172a", "line-width": 2, "line-dasharray": [2, 1.5] } });
+        map.addSource("done", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } } });
+        map.addLayer({ id: "done", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#dc2626", "line-width": 3.5 } });
+        const lons = line.map((c) => c[0]);
+        const lats = line.map((c) => c[1]);
+        map.fitBounds(
+          [
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
+          ],
+          { padding: 50, maxZoom: 11, duration: 0 },
+        );
+        const el = document.createElement("div");
+        el.className = "flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-red-600 text-base shadow-lg";
+        el.textContent = "⛵";
+        boatRef.current = new maplibregl.Marker({ element: el }).setLngLat(line[0]).addTo(map);
+        setReady(true);
       });
-      map.addLayer({ id: "wind-bg", type: "raster", source: "wind-bg", paint: { "raster-opacity": 0.55, "raster-fade-duration": 0 } });
-      map.addSource("route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line } } });
-      map.addLayer({ id: "route", type: "line", source: "route", layout: { "line-join": "round" }, paint: { "line-color": "#0f172a", "line-width": 2, "line-dasharray": [2, 1.5] } });
-      map.addSource("done", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } } });
-      map.addLayer({ id: "done", type: "line", source: "done", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#dc2626", "line-width": 3.5 } });
-      const lons = line.map((c) => c[0]);
-      const lats = line.map((c) => c[1]);
-      map.fitBounds(
-        [
-          [Math.min(...lons), Math.min(...lats)],
-          [Math.max(...lons), Math.max(...lats)],
-        ],
-        { padding: 50, maxZoom: 11, duration: 0 },
-      );
-      const el = document.createElement("div");
-      el.className = "flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-red-600 text-base shadow-lg";
-      el.textContent = "⛵";
-      boatRef.current = new maplibregl.Marker({ element: el }).setLngLat(line[0]).addTo(map);
-      setReady(true);
+      return map;
+    }
+    let map: maplibregl.Map | null = null;
+    let cancelled = false;
+    loadChartStyle().then((style) => {
+      if (cancelled) return;
+      map = setUp(el0, style);
     });
     return () => {
-      map.remove();
+      cancelled = true;
+      map?.remove();
       mapRef.current = null;
     };
   }, [line, bounds]);
