@@ -9,6 +9,10 @@ import { compass, type Run } from "@/lib/weather";
 import { nowS } from "@/lib/today";
 import { AsOf, CONF, Pill, VERDICT, clock, dayLabel, reasonText } from "../ui";
 import { savePlan } from "../actions";
+// PROTOTYPE (throwaway): the redesigned "Tomorrow" planning, behind ?variant=A|B|C for the crew.
+import { buildProto } from "./prototype/data";
+import { VariantA, VariantB, VariantC } from "./prototype/Variants";
+import { Switcher } from "./prototype/Switcher";
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof loadWeather>>>;
 const STAY_KEY = { weather: "stayWeather", rest: "stayRest", planned: "stayPlanned", night: "stayNight", end: "stayEnd", unknown: "stayUnknown", chosen: "stayChosen" } as const;
@@ -23,7 +27,7 @@ function planHref(opt: PlanOption, fixes: Map<string, DayFix>, extra: Record<str
 const withFix = (fixes: Map<string, DayFix>, date: string, v: DayFix) => new Map(fixes).set(date, v);
 const localDate = (unix: number, offset: number) => new Date((unix + offset) * 1000).toISOString().slice(0, 10);
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ opt?: string; fix?: string; change?: string; pick?: string }> }) {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ opt?: string; fix?: string; change?: string; pick?: string; variant?: string }> }) {
   const sp = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
@@ -42,6 +46,17 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <h1 className="text-[32px] leading-[1.1] font-semibold">{t.nextDaysTitle.replace("{n}", "5")}</h1>
           <p className="rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
         </div>
+      </main>
+    );
+  }
+
+  if (sp.variant && ctx.isCrew) {
+    const v = ["A", "B", "C"].includes(sp.variant) ? sp.variant : "A";
+    const d = buildProto(ctx, t, locale, nowS());
+    return (
+      <main className="with-tabs flex min-h-dvh flex-col">
+        {!d ? <p className="m-5 rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p> : v === "A" ? <VariantA d={d} /> : v === "B" ? <VariantB d={d} /> : <VariantC d={d} />}
+        <Switcher current={v} />
       </main>
     );
   }
