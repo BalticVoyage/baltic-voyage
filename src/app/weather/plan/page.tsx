@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages, type Locale, type Messages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { VoyageMap, type MapRoute, type MapPin } from "@/components/VoyageMap";
 import { loadWeather } from "@/lib/weatherData";
 import { accepts, dayConfidence, formatFixes, parseFixes, planDays, summarisePlan, PLAN_OPTIONS, type DayFix, type PlanDay, type PlanOption } from "@/lib/planner";
@@ -28,7 +27,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   let ctx: Ctx | null = null;
   try {
     ctx = await loadWeather(supabase, { userId: auth.user?.id });
@@ -43,7 +42,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <h1 className="text-[32px] leading-[1.1] font-semibold">{t.nextDaysTitle.replace("{n}", "5")}</h1>
           <p className="rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
         </div>
-        <Header t={t} locale={locale} active="weather" />
       </main>
     );
   }
@@ -132,7 +130,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <p className="text-xs text-muted">{t.modelNote}</p>
         </div>
       </div>
-      <Header t={t} locale={locale} active="weather" />
       {change && <ChangeSheet date={change} pick={sp.pick} days={days} ctx={ctx} opt={opt} fixes={fixes} t={t} locale={locale} />}
     </main>
   );

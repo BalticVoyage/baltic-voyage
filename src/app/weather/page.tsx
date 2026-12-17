@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { confidenceOf } from "@/lib/planner";
 import { windBand } from "@/lib/windColour";
@@ -22,7 +21,7 @@ function runOf(w: StageWindows | undefined, date: string, dep: number | null) {
 export default async function OurPlanPage() {
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   let ctx: Awaited<ReturnType<typeof loadWeather>> = null;
   try {
     ctx = await loadWeather(supabase, { userId: auth.user?.id });
@@ -43,7 +42,6 @@ export default async function OurPlanPage() {
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
-      <Header t={t} locale={locale} active="weather" />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-5 pt-5 pb-6">
         <WeatherTabs t={t} active="our" />
         <div className="pt-1">

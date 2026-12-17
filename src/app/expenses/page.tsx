@@ -2,7 +2,6 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { CrewTabs } from "@/components/CrewTabs";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
 import { CATEGORIES, ONE_OFF, summarise, toDate, type Category, type Expense } from "@/lib/expenses";
@@ -207,7 +206,6 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           {t.exportCsv}
         </a>
       </div>
-      <Header t={t} locale={locale} active="expenses" />
     </main>
   );
 }

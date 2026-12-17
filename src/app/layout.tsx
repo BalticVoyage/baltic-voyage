@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Newsreader } from "next/font/google";
-import { getLocale } from "@/lib/i18n";
+import { getMessages } from "@/lib/i18n";
+import { isCrewUser } from "@/lib/crew";
+import { TabBar } from "@/components/TabBar";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
@@ -17,10 +19,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#ffffff", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const locale = await getLocale();
+  const [{ locale, t }, crew] = await Promise.all([getMessages(), isCrewUser()]);
   return (
     <html lang={locale} className={`h-full antialiased ${atkinson.variable} ${newsreader.variable}`}>
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <body className="flex min-h-full flex-col font-sans">
+        {children}
+        <TabBar crew={crew} labels={{ today: t.navToday, journal: t.navJournal, weather: t.navWeather, route: t.navRoute, crew: t.navCrew }} />
+      </body>
     </html>
   );
 }

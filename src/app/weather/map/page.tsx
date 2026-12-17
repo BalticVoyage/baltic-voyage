@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { loadBoatPosition, loadPlans, loadSettings } from "@/lib/planData";
 import { buildStages } from "@/lib/plan";
 import { passageFor, type Passage } from "@/lib/windows";
@@ -61,7 +60,6 @@ export default async function WindMapPage({ searchParams }: { searchParams: Prom
         )}
         <p className="mt-4 text-xs text-muted">{t.windMapNote}</p>
       </div>
-      <Header t={t} locale={locale} active="weather" />
     </main>
   );
 }

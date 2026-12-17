@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages, type Messages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { compass } from "@/lib/weather";
 import { WeatherTabs, clock, dayLabel } from "../ui";
@@ -17,7 +16,7 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   let ctx: Awaited<ReturnType<typeof loadWeather>> = null;
   try {
     ctx = await loadWeather(supabase, { userId: auth.user?.id });
@@ -56,7 +55,6 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
-      <Header t={t} locale={locale} active="weather" />
       <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
         <WeatherTabs t={t} active="day" day={`/weather/harbour?stage=${idx + 1}&date=${date}`} />
         {!harbour ? (

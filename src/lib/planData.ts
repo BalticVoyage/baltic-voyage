@@ -1,5 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
+import { createAdminClient } from "./supabase/admin";
 import { progressAlongRoute, type PlanSettings, type Stage, type Waypoint } from "./plan";
 import { weatherReach, type Reach } from "./reach";
 
@@ -49,7 +51,7 @@ export const SETTINGS_COLUMNS: Record<keyof FullSettings, string> = {
   weatherReachDays: "weather_reach_days",
 };
 
-export async function loadSettings(db: SupabaseClient): Promise<FullSettings | null> {
+async function fetchSettings(db: SupabaseClient): Promise<FullSettings | null> {
   const { data } = await db.from("voyage_settings").select("*").eq("id", 1).maybeSingle();
   if (!data) return null;
   const out = {} as Record<string, unknown>;
@@ -60,15 +62,19 @@ export async function loadSettings(db: SupabaseClient): Promise<FullSettings | n
 const WAYPOINT_COLS = "id, plan_id, seq, name, lat, lon, kind, mode, stay_nights, target_date, notes, source, leg_note";
 const PAGE = 1000; // the API returns at most 1000 rows per request; routed plans have more waypoints than that
 
-export async function loadPlans(db: SupabaseClient): Promise<Plan[]> {
-  const { data: plans } = await db.from("route_plans").select("id, name, description, color, is_active, sort").order("sort");
-  const rows: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from("waypoints").select(WAYPOINT_COLS).order("plan_id").order("seq").range(from, from + PAGE - 1);
-    if (error || !data) break;
-    rows.push(...data);
-    if (data.length < PAGE) break;
-  }
+async function fetchPlans(db: SupabaseClient): Promise<Plan[]> {
+  // Count first, then all pages at once.
+  const [{ data: plans }, { count }] = await Promise.all([
+    db.from("route_plans").select("id, name, description, color, is_active, sort").order("sort"),
+    db.from("waypoints").select("id", { count: "exact", head: true }),
+  ]);
+  const pages = await Promise.all(
+    Array.from({ length: Math.max(1, Math.ceil((count ?? 0) / PAGE)) }, (_, k) =>
+      db.from("waypoints").select(WAYPOINT_COLS).order("plan_id").order("seq").order("id").range(k * PAGE, k * PAGE + PAGE - 1),
+    ),
+  );
+  if (pages.some((p) => p.error)) throw new Error(`waypoints: ${pages.find((p) => p.error)?.error?.message}`);
+  const rows: Record<string, unknown>[] = pages.flatMap((p) => p.data ?? []);
   return (plans ?? []).map((p) => ({
     id: p.id,
     name: p.name,
@@ -106,8 +112,11 @@ export type BoatPosition = {
 };
 
 /** Where the boat is along the plan, and which stages are within weather reach. */
-export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps: Waypoint[], s: FullSettings): Promise<BoatPosition> {
-  const { data } = await db.rpc("track_points", { p_bucket_minutes: 30 });
+/** The track in 30-minute steps; started right away (Supabase queries otherwise wait until awaited). */
+export const trackFor = (db: SupabaseClient) => db.rpc("track_points", { p_bucket_minutes: 30 }).then((r) => r);
+
+export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps: Waypoint[], s: FullSettings, track0?: ReturnType<typeof trackFor>): Promise<BoatPosition> {
+  const { data } = await (track0 ?? trackFor(db));
   const track = (data ?? []).map((p: { recorded_at: string; lat: number; lon: number }) => ({ t: p.recorded_at, lat: p.lat, lon: p.lon }));
   const progress = progressAlongRoute(wps, track, s);
   const next = Math.max(0, stages.findIndex((st) => st.endNm > progress.nm + 0.5));
@@ -115,4 +124,22 @@ export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps:
   // On the route: limit by stage count too. Off the route (or never matched): by distance alone.
   const reach = weatherReach(stages, s, last, !last || progress.offRouteNm !== null ? next : null);
   return { track, progressNm: progress.nm, next, reach };
+}
+
+// The route and the settings change only when the crew edits them (plan/actions.ts updates the tag),
+// so every page shares one copy instead of asking the database each time.
+export const ROUTE_TAG = "route";
+const cachedSettings = unstable_cache(() => fetchSettings(createAdminClient()), ["settings-v1"], { tags: [ROUTE_TAG], revalidate: 3600 });
+const cachedPlans = unstable_cache(() => fetchPlans(createAdminClient()), ["plans-v1"], { tags: [ROUTE_TAG], revalidate: 3600 });
+
+/** Voyage settings (shared by everyone signed in; cached). `db` is kept for callers and tests. */
+export async function loadSettings(db?: SupabaseClient): Promise<FullSettings | null> {
+  void db;
+  return cachedSettings();
+}
+
+/** All route plans with their waypoints in order (cached). */
+export async function loadPlans(db?: SupabaseClient): Promise<Plan[]> {
+  void db;
+  return cachedPlans();
 }

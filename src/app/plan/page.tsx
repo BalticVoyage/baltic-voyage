@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages, type Messages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { VoyageMap } from "@/components/VoyageMap";
 import { routeColour, toMapRoute } from "@/lib/mapRoute";
 import { mergeNotes, noteText, warningSpots } from "@/lib/legNotes";
@@ -17,7 +16,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const { plan: planParam } = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   const { data: me } = await supabase.from("profiles").select("role").eq("id", auth.user?.id ?? "").maybeSingle();
   const isCrew = me?.role === "crew";
 
@@ -31,7 +30,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   if (!settings || plans.length === 0) {
     return (
       <main className="with-tabs flex min-h-dvh flex-col">
-        <Header t={t} locale={locale} active="plan" />
         <p className="p-6 text-muted">No plan yet.</p>
       </main>
     );
@@ -153,7 +151,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
         {isCrew && <SettingsForm settings={settings} locale={locale} labels={{ title: t.settingsTitle, save: t.save, saved: t.saved }} />}
       </div>
-      <Header t={t} locale={locale} active="plan" />
     </main>
   );
 }

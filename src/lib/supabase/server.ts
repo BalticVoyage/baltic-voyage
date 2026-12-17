@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /** Supabase client acting as the logged-in user (respects row level security). */
 export async function createClient() {
@@ -17,3 +18,13 @@ export async function createClient() {
     },
   });
 }
+
+/**
+ * The signed-in user's id, checked locally against the project's public signing key
+ * (no round trip to Supabase Auth). Once per request. Writes still use getUser().
+ */
+export const currentUserId = cache(async (): Promise<string | null> => {
+  const db = await createClient();
+  const { data } = await db.auth.getClaims();
+  return (data?.claims?.sub as string | undefined) ?? null;
+});

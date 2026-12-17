@@ -2,9 +2,10 @@ import "server-only";
 // Everything the weather pages need: plan, stages ahead of the boat, their forecast windows, the saved plan.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildStages, type Stage } from "./plan";
-import { loadBoatPosition, loadPlans, loadSettings, type FullSettings, type Plan } from "./planData";
+import { unstable_cache } from "next/cache";
+import { loadBoatPosition, loadPlans, loadSettings, trackFor, type FullSettings, type Plan } from "./planData";
 import { windowsFor, type StageWindows } from "./windows";
-import { loadStagePlan, type SavedStage } from "./stagePlans";
+import { loadStagePlan, stagePlanRows, type SavedStage } from "./stagePlans";
 import type { StageWx } from "./planner";
 
 export type WeatherContext = {
@@ -26,6 +27,8 @@ export type WeatherContext = {
 };
 
 export async function loadWeather(db: SupabaseClient, opts: { userId?: string } = {}): Promise<WeatherContext | null> {
+  // Everything that does not depend on the route starts at once; the route itself comes from the cache.
+  const track = trackFor(db);
   const [settings, plans, me] = await Promise.all([
     loadSettings(db),
     loadPlans(db),
@@ -33,10 +36,11 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
   ]);
   const plan = plans.find((p) => p.isActive) ?? plans[0];
   if (!settings || !plan) return null;
+  const savedRows = stagePlanRows(db, plan.id);
   const stages = buildStages(plan.waypoints, settings);
-  const pos = await loadBoatPosition(db, stages, plan.waypoints, settings);
+  const pos = await loadBoatPosition(db, stages, plan.waypoints, settings, track);
   const ahead = pos.reach.stages.filter((i) => i >= pos.next).map((i) => stages[i]);
-  const [res, saved] = await Promise.all([windowsFor(ahead, plan.waypoints, settings), loadStagePlan(db, plan.id, stages)]);
+  const [res, saved] = await Promise.all([cachedWindows(ahead, plan, settings), loadStagePlan(db, plan.id, stages, savedRows)]);
   const windows = new Map<number, StageWindows>();
   const failed: Stage[] = [];
   for (const w of res) {
@@ -64,3 +68,25 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
 }
 
 export const asStageWx = (w: Map<number, StageWindows>) => w as unknown as Map<number, StageWx>;
+
+/**
+ * Forecast windows of the stages ahead, shared by all pages and people for 10 minutes: reading the
+ * saved forecasts and simulating every departure is the slow part of the weather pages.
+ * A stage that failed is never cached; the next visit tries again.
+ */
+async function cachedWindows(ahead: Stage[], plan: Plan, settings: FullSettings) {
+  const key = ["windows-v1", plan.id, ahead.map((s) => s.index).join(","), JSON.stringify(settings)];
+  try {
+    return await unstable_cache(
+      async () => {
+        const res = await windowsFor(ahead, plan.waypoints, settings);
+        if (res.some((w) => "failed" in w)) throw new Error("not caching a failed forecast");
+        return res;
+      },
+      key,
+      { revalidate: 600, tags: ["forecast"] },
+    )();
+  } catch {
+    return windowsFor(ahead, plan.waypoints, settings);
+  }
+}

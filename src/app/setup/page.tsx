@@ -1,15 +1,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { CopyField } from "@/components/CopyField";
 
 // Crew-only: values to paste into the Overland app on each crew iPhone.
 export default async function SetupPage() {
-  const { locale, t } = await getMessages();
+  const { locale } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   const { data: me } = await supabase.from("profiles").select("role, display_name").eq("id", auth.user?.id ?? "").maybeSingle();
   if (me?.role !== "crew") redirect("/");
 
@@ -41,7 +40,6 @@ export default async function SetupPage() {
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
-      <Header t={t} locale={locale} active="map" />
       <div className="mx-auto w-full max-w-2xl space-y-4 p-4">
         <h1 className="text-xl font-semibold text-sky-950">Overland</h1>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">

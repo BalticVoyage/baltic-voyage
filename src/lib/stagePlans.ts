@@ -5,8 +5,11 @@ import type { Stage } from "./plan";
 export type SavedStage = { day: string; departure: string | null; arrival: string | null; verdict: string | null; windKn: number | null; gustKn: number | null; option: string | null; fromWp: string; toWp: string; savedAt: string | null };
 
 /** The saved day-by-day plan, by stage index of the current route plan. */
-export async function loadStagePlan(db: SupabaseClient, planId: string, stages: Stage[]): Promise<Map<number, SavedStage>> {
-  const { data } = await db.from("stage_plans").select("from_wp, to_wp, day, departure, arrival, verdict, wind_kn, gust_kn, option, saved_at").eq("plan_id", planId);
+export const stagePlanRows = (db: SupabaseClient, planId: string) =>
+  db.from("stage_plans").select("from_wp, to_wp, day, departure, arrival, verdict, wind_kn, gust_kn, option, saved_at").eq("plan_id", planId).then((r) => r);
+
+export async function loadStagePlan(db: SupabaseClient, planId: string, stages: Stage[], rows0?: ReturnType<typeof stagePlanRows>): Promise<Map<number, SavedStage>> {
+  const { data } = await (rows0 ?? stagePlanRows(db, planId));
   const out = new Map<number, SavedStage>();
   for (const r of data ?? []) {
     const st = stages.find((s) => s.from.id === r.from_wp && s.to.id === r.to_wp);

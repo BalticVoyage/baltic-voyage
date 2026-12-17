@@ -1,14 +1,14 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 
 /** Whether the signed-in user is crew (once per request). */
 export const isCrewUser = cache(async (): Promise<boolean> => {
+  const id = await currentUserId();
+  if (!id) return false;
   const db = await createClient();
-  const { data: auth } = await db.auth.getUser();
-  if (!auth.user) return false;
-  const { data } = await db.from("profiles").select("role").eq("id", auth.user.id).maybeSingle();
+  const { data } = await db.from("profiles").select("role").eq("id", id).maybeSingle();
   return data?.role === "crew";
 });
 

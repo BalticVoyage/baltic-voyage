@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages, type Locale, type Messages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { VoyageMap, type TrackPoint } from "@/components/VoyageMap";
 import { toMapRoute } from "@/lib/mapRoute";
@@ -24,7 +23,7 @@ const POS_KEY = { beat: "posBeatShort", closeHauled: "posCloseHauled", beamReach
 export default async function Home() {
   const { locale, t } = await getMessages();
   const db = await createClient();
-  const { data: auth } = await db.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   const [{ data }, plans, settings, { data: postRows }] = await Promise.all([
     db.rpc("track_points", { p_bucket_minutes: 2 }),
     loadPlans(db),
@@ -116,7 +115,6 @@ export default async function Home() {
           <button className="min-h-11 px-2 text-sm text-muted underline">{t.logout}</button>
         </form>
       </section>
-      <Header t={t} locale={locale} active="map" />
     </main>
   );
 }

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { loadWeather } from "@/lib/weatherData";
 import { confidenceOf } from "@/lib/planner";
 import { windBand } from "@/lib/windColour";
@@ -19,7 +18,7 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   let ctx: Awaited<ReturnType<typeof loadWeather>> = null;
   try {
     ctx = await loadWeather(supabase, { userId: auth.user?.id });
@@ -238,7 +237,6 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
           <AsOf at={w.fetchedAt} stale={ctx.stale} t={t} locale={locale} />
         </div>
       </div>
-      <Header t={t} locale={locale} active="weather" />
     </main>
   );
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { PostCard } from "@/components/journal/PostCard";
 import { TrackSvg } from "@/components/log/TrackSvg";
 import { WindBars } from "@/components/log/WindBars";
@@ -25,7 +24,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const view = sp.view === "log" ? "log" : "story";
   const { locale, t } = await getMessages();
   const db = await createClient();
-  const { data: auth } = await db.auth.getUser();
+  const auth = { user: await currentUserId().then((id) => (id ? { id } : null)) };
   const userId = auth.user?.id ?? "";
   const [isCrew, logDays, settings, { data: postDays }, plans, { data: trackRows }] = await Promise.all([
     isCrewUser(),
@@ -175,7 +174,6 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
           {t.newPost}
         </Link>
       )}
-      <Header t={t} locale={locale} active="journal" />
     </main>
   );
 }

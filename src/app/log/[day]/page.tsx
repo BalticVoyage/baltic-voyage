@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { CrewTabs } from "@/components/CrewTabs";
 import { TrackSvg } from "@/components/log/TrackSvg";
 import { LogLines } from "@/components/log/LogLines";
@@ -233,7 +232,6 @@ export default async function LogDayPage({ params }: { params: Promise<{ day: st
           <button className="min-h-11 text-sm font-bold text-muted underline">{row ? t.rebuildLog : t.buildLog}</button>
         </form>
       </div>
-      <Header t={t} locale={locale} active="log" />
     </main>
   );
 }

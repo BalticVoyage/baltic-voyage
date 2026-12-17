@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getMessages } from "@/lib/i18n";
-import { Header } from "@/components/Header";
 import { CrewTabs } from "@/components/CrewTabs";
 import { loadLogDays, voyageDay } from "@/lib/logView";
 import { loadSettings } from "@/lib/planData";
@@ -79,7 +78,6 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
           </ul>
         )}
       </div>
-      <Header t={t} locale={locale} active="log" />
     </main>
   );
 }
