@@ -105,7 +105,7 @@ function Facts({ run, nm, L }: { run: DayRun; nm: number; L: TdLabels }) {
           <strong>{run.assess}.</strong> {run.why}.
         </p>
       </div>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         <div className={cell}>
           <span className={label}>{L.tdUnderWay}</span>
           <span className={value}>{run.dur}</span>
@@ -121,9 +121,94 @@ function Facts({ run, nm, L }: { run: DayRun; nm: number; L: TdLabels }) {
           <span className={value}>{run.motorMin ? `${run.motorMin} min` : L.tdNone}</span>
           <span className="text-[12px] text-muted">{run.motorMin ? L.tdLightWind : L.tdAllSail}</span>
         </div>
+        <Comfort run={run} L={L} cell={cell} label={label} value={value} />
       </div>
     </div>
   );
+}
+
+const COMFORT_DOT = ["#1f7a63", "#c98a12", "#b23a2a"];
+function Comfort({ run, L, cell, label, value }: { run: DayRun; L: TdLabels; cell: string; label: string; value: string }) {
+  const c = run.comfort;
+  if (!c) return null;
+  const lv = Math.max(c.heel, c.sea ?? 0);
+  const w = c.waveM != null ? (Math.round(c.waveM * 10) / 10).toLocaleString() : "";
+  const sea = c.sea == null ? L.tdNoWaves : c.sea === 0 ? L.tdFlat : (c.seaFrom === "ahead" ? L.tdSeaAhead : c.seaFrom === "beam" ? L.tdSeaBeam : L.tdSeaBehind).replace("{w}", w);
+  const heel = c.heel === 2 ? L.tdHeelLots : c.heel === 1 ? L.tdHeelSome : null;
+  return (
+    <div className={cell}>
+      <span className={label}>{L.tdComfort}</span>
+      <span className={`flex items-center gap-1.5 ${value}`}>
+        <span className="h-2 w-2 rounded-full" style={{ background: COMFORT_DOT[lv] }} aria-hidden="true" />
+        {[L.tdEasy, L.tdSome, L.tdLively][lv]}
+      </span>
+      <span className="text-[12px] text-muted">{[heel, sea].filter(Boolean).join(", ")}</span>
+    </div>
+  );
+}
+
+/** Stretch by stretch: how the passage is sailed, with reefs. */
+function SailPlan({ run, L }: { run: DayRun; L: TdLabels }) {
+  if (!run.plan.length) return null;
+  const tack = (t: string | null) => (t === "port" ? L.tdPort : L.tdStbd);
+  const text = (g: DayRun["plan"][number]) => {
+    const w = String(g.tws === g.twsMax ? g.tws : `${g.tws}–${g.twsMax}`);
+    const n1 = (x: number) => String(Math.round(x));
+    const base =
+      g.kind === "beat"
+        ? L.tdSegBeat.replace("{w}", w).replace("{s}", n1(g.nm * 1.45)).replace("{n}", n1(g.nm))
+        : g.kind === "close"
+          ? L.tdSegClose.replace("{tack}", tack(g.tack)).replace("{w}", w)
+          : g.kind === "reach"
+            ? L.tdSegReach.replace("{tack}", tack(g.tack)).replace("{w}", w)
+            : g.kind === "broad"
+              ? L.tdSegBroad.replace("{tack}", tack(g.tack)).replace("{w}", w)
+              : g.kind === "run"
+                ? L.tdSegRun.replace("{w}", w)
+                : L.tdSegMotor.replace("{n}", n1(g.nm));
+    return g.reef ? `${base}, ${g.reef === 2 ? L.tdReef2 : L.tdReef1}` : base;
+  };
+  return (
+    <div className="mt-5">
+      <h3 className="text-[15px] font-bold">{L.tdHowSail}</h3>
+      <ol className="mt-2 flex flex-col">
+        {run.plan.map((g, i) => (
+          <li key={i} className="flex gap-3 border-t border-hair py-2 text-sm first:border-t-0">
+            <span className="w-[92px] shrink-0 text-muted tabular-nums">
+              {g.start}–{g.end}
+            </span>
+            <span className="flex items-start gap-2">
+              <span className={`mt-1.5 h-2 w-3 shrink-0 rounded-sm ${g.kind === "motor" ? "border border-dashed border-ink/60" : "bg-magenta"}`} aria-hidden="true" />
+              {text(g)}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-1 text-[12px] text-muted">{L.tdSailNote}</p>
+    </div>
+  );
+}
+
+/** Part of a line between two fractions of its length (0–1). */
+function slice(coords: [number, number][], f0: number, f1: number): [number, number][] {
+  if (coords.length < 2) return coords;
+  const k = Math.cos((coords[0][1] * Math.PI) / 180);
+  const seg = coords.slice(1).map((c, i) => Math.hypot((c[0] - coords[i][0]) * k, c[1] - coords[i][1]));
+  const total = seg.reduce((a, b) => a + b, 0) || 1;
+  const at = (f: number): [[number, number], number] => {
+    let d = f * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) {
+        const r = seg[i] ? Math.min(1, d / seg[i]) : 0;
+        return [[coords[i][0] + (coords[i + 1][0] - coords[i][0]) * r, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * r], i];
+      }
+      d -= seg[i];
+    }
+    return [coords.at(-1)!, seg.length - 1];
+  };
+  const [a, ia] = at(f0);
+  const [b, ib] = at(f1);
+  return [a, ...coords.slice(ia + 1, ib + 1), b];
 }
 
 /** The 3 days as one line of route: tap a day to plan it. Not cards, so it does not look like a choice. */
@@ -197,7 +282,10 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
     const pins: MapPin[] = [];
     p.steps.forEach((x, i) => {
       if (x.c.coords.length < 2) return;
-      routes.push({ id: `d${i}-${x.c.id}`, color: i === k ? "#a3176b" : "#13294b", active: true, strong: i === k, coords: x.c.coords, harbours: [] });
+      if (i === k && x.run?.plan.length) {
+        // The selected passage as sailed: solid where we sail, dashed where we motor.
+        x.run.plan.forEach((g, j) => routes.push({ id: `d${i}-s${j}`, color: g.kind === "motor" ? "#13294b" : "#a3176b", active: g.kind !== "motor", strong: g.kind !== "motor", coords: slice(x.c.coords, g.from, g.to), harbours: [] }));
+      } else routes.push({ id: `d${i}-${x.c.id}`, color: i === k ? "#a3176b" : "#13294b", active: true, strong: i === k, coords: x.c.coords, harbours: [] });
       const [lon, lat] = x.c.coords.at(-1)!;
       pins.push({ lon, lat, label: d.days[i].short, text: `${d.days[i].heading}: ${x.c.dest}`, tone: i === k ? "magenta" : "plum" });
       if (i === k) for (const f of x.c.fallbacks) pins.push({ lon: f.lon, lat: f.lat, label: "⚓", text: f.name, tone: "plum" });
@@ -262,11 +350,12 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate font-serif text-[20px] italic">{c.id === "stay" ? L.tdStayIn.replace("{h}", c.dest) : c.id === "two" ? L.tdStraightOn.replace("{h}", c.dest) : c.dest}</span>
+                          <span className="truncate font-serif text-[20px] italic">{c.id === "stay" ? L.tdStayIn.replace("{h}", c.dest) : c.id === "two" ? L.tdStraightOn.replace("{h}", c.dest) : c.id.startsWith("hop:") ? L.tdHopTo.replace("{h}", c.dest) : c.dest}</span>
                           {c.recommended && <span className="shrink-0 text-[12px] font-bold text-magenta">{L.tdRecommended}</span>}
                         </span>
                         <span className="flex items-center gap-1.5 text-[13px] text-muted">
                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[r?.tone ?? "rest"] }} aria-hidden="true" />
+                          {c.unchecked && <span className="text-caution">{L.tdUnchecked}, </span>}
                           {r ? L.tdChoiceLine.replace("{v}", c.id === "one" && c.badge !== r.assess ? `${c.badge}, ${r.assess.toLowerCase()}` : r.assess).replace("{nm}", String(c.nm)).replace("{d}", r.dur) : c.badge}
                         </span>
                       </span>
@@ -305,6 +394,7 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
               <div className="mt-3">
                 <Facts run={st.run} nm={st.c.nm} L={L} />
               </div>
+              <SailPlan run={st.run} L={L} />
               {st.c.id === "two" && <p className="mt-2 text-sm text-muted">{st.c.why}</p>}
               <div className="mt-4">
                 <h3 className="text-[15px] font-bold">{L.tdFallbacks}</h3>

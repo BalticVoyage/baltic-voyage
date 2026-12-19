@@ -3,15 +3,17 @@ import "server-only";
 // each day's choice (sail on, sail two stages, stay) decides where the next day starts.
 import type { WeatherContext } from "./weatherData";
 import { accepts, pickRun, planDays, type PlanDay } from "./planner";
-import { compass, type Run, type Verdict } from "./weather";
+import { compass, type Comfort, type Run, type SailSeg, type Verdict } from "./weather";
 import { windBand } from "./windColour";
 import type { Stage } from "./plan";
+import type { StopWindows } from "./windows";
+import { haversineNm } from "./track";
 import type { Locale, Messages } from "./i18n";
 import { reasonText, clock } from "@/app/weather/ui";
 
 export type Tone = "go" | "caution" | "nogo" | "rest";
 /** One stage of a departure, as saved in our plan. */
-export type Leg = { stage: number; dep: number; arr: number; verdict: Verdict; wind: number; gust: number };
+export type Leg = { stage: number; dep: number; arr: number; verdict: Verdict; wind: number; gust: number; stop?: string; part?: "to" | "from" };
 export type DayRun = {
   /** Departure, unix seconds: the id of this run. */
   t: number;
@@ -30,8 +32,12 @@ export type DayRun = {
   depH: number;
   arrH: number;
   legs: Leg[];
+  comfort: Comfort | null;
+  /** How the passage is sailed, stretch by stretch, with local clock times. */
+  plan: (Omit<SailSeg, "start" | "end"> & { start: string; end: string })[];
 };
-export type ChoiceId = "one" | "two" | "stay";
+/** "one": the next stage; "two": two stages; `hop:<id>`: part-way to a fallback harbour; "stay". */
+export type ChoiceId = "one" | "two" | "stay" | `hop:${string}`;
 export type DayChoice = {
   id: ChoiceId;
   dest: string;
@@ -48,6 +54,8 @@ export type DayChoice = {
   coords: [number, number][];
   /** Harbours to go in on the way if the weather turns: name, nm after leaving, nm off the route. */
   fallbacks: { name: string; along: number; off: number; kept: boolean; lat: number; lon: number }[];
+  /** A fallback harbour nobody has checked on the chart yet. */
+  unchecked?: boolean;
   /** Key of the next day's situation (a node), or of the outlook after day 3. */
   next: string;
 };
@@ -68,6 +76,7 @@ export type ThreeDays = {
 const TONE: Record<Verdict, Tone> = { go: "go", caution: "caution", nogo: "nogo", unknown: "rest" };
 const localH = (u: number, off: number) => ((((u + off) / 3600) % 24) + 24) % 24;
 const localDate = (u: number, off: number) => new Date((u + off) * 1000).toISOString().slice(0, 10);
+type StageWindowsLike = { fromOffset: number; toOffset: number; stops: StopWindows[] };
 const RANK: Record<Verdict, number> = { go: 0, caution: 1, nogo: 2, unknown: 3 };
 
 /** The decision day: today until 10:00 at the boat (the morning check), else tomorrow. */
@@ -99,7 +108,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
   };
   const leg = (stage: Stage, r: Run): Leg => ({ stage: stage.index, dep: r.departure, arr: r.arrival, verdict: r.verdict, wind: Math.round(r.maxWind), gust: Math.round(r.maxGust) });
   const reasonsOf = (r: Run) => [...r.nogo, ...r.caution].slice(0, 2).map((x) => reasonText(x, t));
-  const toRun = (r: Run, sw: { fromOffset: number; toOffset: number }, legs: Leg[]): DayRun => {
+  const toRun = (r: Run, sw: { fromOffset: number; toOffset: number }, legs: Leg[], segs: SailSeg[] = r.sailPlan ?? []): DayRun => {
     const reasons = reasonsOf(r);
     const nextDay = localDate(r.arrival, sw.toOffset) > localDate(r.departure, sw.fromOffset);
     return {
@@ -118,8 +127,20 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
       depH: localH(r.departure, sw.fromOffset),
       arrH: localH(r.arrival, sw.toOffset) + (nextDay ? 24 : 0),
       legs,
+      comfort: r.comfort ?? null,
+      plan: segs.map((g) => ({ ...g, start: clock(g.start, sw.fromOffset), end: clock(g.end, sw.fromOffset) })),
     };
   };
+  /** Two stages in one day: the sail plans one after the other, and the rougher comfort of the two. */
+  const joinPlans = (a: Run, b: Run, nmA: number, nmB: number): SailSeg[] => {
+    const tot = nmA + nmB || 1;
+    return [
+      ...(a.sailPlan ?? []).map((g) => ({ ...g, from: (g.from * nmA) / tot, to: (g.to * nmA) / tot })),
+      ...(b.sailPlan ?? []).map((g) => ({ ...g, from: (nmA + g.from * nmB) / tot, to: (nmA + g.to * nmB) / tot })),
+    ];
+  };
+  const worse = (a?: Comfort, b?: Comfort): Comfort | undefined =>
+    a && b ? { heel: Math.max(a.heel, b.heel) as Comfort["heel"], sea: a.sea == null || b.sea == null ? (a.sea ?? b.sea) : (Math.max(a.sea, b.sea) as Comfort["sea"]), seaFrom: (b.sea ?? 0) > (a.sea ?? 0) ? b.seaFrom : a.seaFrom, waveM: Math.max(a.waveM ?? 0, b.waveM ?? 0) || null } : (a ?? b);
   const coordsOf = (stages: Stage[]) => {
     const a = stages[0].from.seq;
     const b = stages[stages.length - 1].to.seq;
@@ -169,22 +190,40 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
 
   const nodes: Record<string, DayNode> = {};
   const later: Record<string, OutlookLine[]> = {};
-  const keyOf = (k: number, done: number, rest: boolean) => (k < dates.length ? `${k}:${done}:${rest ? 1 : 0}` : `L:${done}:${rest ? 1 : 0}`);
-  const visit = (k: number, done: number, rest: boolean): string => {
-    const key = keyOf(k, done, rest);
+  const keyOf = (k: number, done: number, rest: boolean, stop: string) => (k < dates.length ? `${k}:${done}:${rest ? 1 : 0}:${stop}` : `L:${done}:${rest ? 1 : 0}:${stop}`);
+  // The route of a stage cut where a fallback harbour lies abeam: [before + harbour, harbour + after].
+  const cutAt = (coords: [number, number][], alongNm: number, at: [number, number]): [[number, number][], [number, number][]] => {
+    let run = 0;
+    for (let i = 1; i < coords.length; i++) {
+      const d = haversineNm(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+      if (run + d >= alongNm) {
+        const r = d ? (alongNm - run) / d : 0;
+        const p: [number, number] = [coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * r, coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * r];
+        return [[...coords.slice(0, i), p, at], [at, p, ...coords.slice(i)]];
+      }
+      run += d;
+    }
+    return [[...coords, at], [at, ...coords.slice(-1)]];
+  };
+  const stopRuns = (days: StopWindows["to"], D: string) => (days.find((x) => x.day.date === D)?.runs ?? []).filter((r) => r.verdict !== "unknown" && localH(r.departure, off) >= 5 && localH(r.departure, off) <= 15);
+  const visit = (k: number, done: number, rest: boolean, stopAt = ""): string => {
+    const key = keyOf(k, done, rest, stopAt);
     if (k >= dates.length) {
-      if (!later[key]) later[key] = roughly(done, outlook, rest, 2);
+      if (!later[key]) later[key] = roughly(stopAt ? done + 1 : done, outlook, rest, 2);
       return key;
     }
     if (nodes[key]) return key;
     const D = dates[k];
     const st = ctx.ahead[done];
     const w = st && ctx.windows.get(st.index);
+    const stop = stopAt ? w?.stops.find((x) => x.id === stopAt) : undefined;
+    if (stopAt && st && w && stop) return visitStop(k, done, key, st, w, stop);
     const at = st?.from ?? ctx.ahead.at(-1)?.to;
     const node: DayNode = { from: at?.name ?? "", bands: st ? bandsOf(st, D) : [], choices: [] };
     nodes[key] = node;
     const choices: DayChoice[] = [];
     let ok1 = false;
+    let hopRec = false;
     if (st && w) {
       const runs1 = runsOf(st, D);
       const pick1 = pickRun(w as never, D, "steady", s);
@@ -217,8 +256,8 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
         if (st2 && w2 && !w.overnight && !w2.overnight && r.verdict !== "nogo" && st.to.stayNights === 0) {
           const r2 = pickRun(w2 as never, D, "miles", s, r.arrival + 45 * 60);
           if (r2 && r2.verdict !== "nogo" && r2.verdict !== "unknown") {
-            const both: Run = { ...r, arrival: r2.arrival, hours: r.hours + r2.hours + 0.75, motorHours: r.motorHours + r2.motorHours, maxGust: Math.max(r.maxGust, r2.maxGust), maxWind: Math.max(r.maxWind, r2.maxWind), nogo: [...r.nogo, ...r2.nogo], caution: [...r.caution, ...r2.caution], verdict: r.verdict === "go" && r2.verdict === "go" ? "go" : "caution" };
-            const pr = toRun(both, { fromOffset: w.fromOffset, toOffset: w2.toOffset }, [leg(st, r), leg(st2, r2)]);
+            const both: Run = { ...r, comfort: worse(r.comfort, r2.comfort), arrival: r2.arrival, hours: r.hours + r2.hours + 0.75, motorHours: r.motorHours + r2.motorHours, maxGust: Math.max(r.maxGust, r2.maxGust), maxWind: Math.max(r.maxWind, r2.maxWind), nogo: [...r.nogo, ...r2.nogo], caution: [...r.caution, ...r2.caution], verdict: r.verdict === "go" && r2.verdict === "go" ? "go" : "caution" };
+            const pr = toRun(both, { fromOffset: w.fromOffset, toOffset: w2.toOffset }, [leg(st, r), leg(st2, r2)], joinPlans(r, r2, st.nm, st2.nm));
             if (both.hours > s.maxHoursPerDay) Object.assign(pr, { tone: "caution", assess: t.tdLongDay, why: [t.tdOverHours.replace("{h}", String(s.maxHoursPerDay)), ...(pr.why === t.tdWithin ? [] : [pr.why])].join(". ") });
             choices.push({
               id: "two",
@@ -240,13 +279,44 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
           }
         }
       }
+      // A short day: part-way to a fallback harbour, on to the stage's end another day.
+      // Recommended only when the full stage is not good, the hop is, and the crew has checked the harbour.
+      if (!w.overnight && !rest) {
+        for (const sp of w.stops) {
+          const runs = stopRuns(sp.to, D);
+          const pick = pickRun({ days: sp.to, overnight: false, fromOffset: w.fromOffset } as never, D, "steady", s);
+          const i = pick ? runs.findIndex((r) => r.departure === pick.departure) : -1;
+          if (i < 0) continue;
+          const good = accepts(runs[i], "steady", s);
+          const rec: boolean = !ok1 && good && sp.kept && !hopRec;
+          hopRec ||= rec;
+          choices.push({
+            id: `hop:${sp.id}`,
+            dest: sp.name,
+            recommended: rec,
+            tone: TONE[runs[i].verdict],
+            badge: BADGE[TONE[runs[i].verdict]],
+            nm: Math.round(sp.toNm),
+            runs: runs.map((x) => toRun(x, w, [{ ...leg(st, x), stop: sp.id, part: "to" }])),
+            runIdx: i,
+            why: "",
+            detailHref: null,
+            ideasHref: null,
+            again: null,
+            coords: cutAt(coordsOf([st]), sp.alongNm, [sp.lon, sp.lat])[0],
+            fallbacks: [],
+            unchecked: !sp.kept,
+            next: visit(k + 1, done, false, sp.id),
+          });
+        }
+      }
     }
     const after = st ? roughly(done, ctx.dates.slice(d0 + k + 1, d0 + 5), false).find((l) => l.text.includes(st.to.name) && l.tone !== "rest") : undefined;
     const best = st && w ? pickRun(w as never, D, "steady", s) : undefined;
     choices.push({
       id: "stay",
       dest: node.from,
-      recommended: rest || !ok1,
+      recommended: rest || (!ok1 && !hopRec),
       tone: "rest",
       badge: rest ? t.tdRestDay : t.tdHarbourDay,
       nm: 0,
@@ -263,24 +333,75 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
     node.choices = choices;
     return key;
   };
+  /** A night at a fallback harbour: on to the end of the stage, or stay. */
+  function visitStop(k: number, done: number, key: string, st: Stage, w: StageWindowsLike, sp: StopWindows): string {
+    const D = dates[k];
+    const node: DayNode = { from: sp.name, bands: bandsOf(st, D), choices: [] };
+    nodes[key] = node;
+    const runs = stopRuns(sp.from, D);
+    const pick = pickRun({ days: sp.from, overnight: false, fromOffset: w.fromOffset } as never, D, "steady", s);
+    const i = pick ? runs.findIndex((r) => r.departure === pick.departure) : -1;
+    const ok = i >= 0 && accepts(runs[i], "steady", s);
+    if (i >= 0) {
+      const r = runs[i];
+      node.choices.push({
+        id: "one",
+        dest: st.to.name,
+        recommended: ok,
+        tone: TONE[r.verdict],
+        badge: BADGE[TONE[r.verdict]],
+        nm: Math.round(sp.fromNm),
+        runs: runs.map((x) => toRun(x, w, [{ ...leg(st, x), stop: sp.id, part: "from" }])),
+        runIdx: i,
+        why: "",
+        detailHref: null,
+        ideasHref: null,
+        again: null,
+        coords: cutAt(coordsOf([st]), sp.alongNm, [sp.lon, sp.lat])[1],
+        fallbacks: [],
+        next: visit(k + 1, done + 1, localDate(r.arrival, w.toOffset) > D || st.to.stayNights > 0),
+      });
+    }
+    node.choices.push({
+      id: "stay",
+      dest: sp.name,
+      recommended: !ok,
+      tone: "rest",
+      badge: t.tdHarbourDay,
+      nm: 0,
+      runs: [],
+      runIdx: 0,
+      why: pick && !accepts(pick, "steady", s) ? `${reasonsOf(pick).join(". ")}.` : t.tdQuiet,
+      detailHref: null,
+      ideasHref: null,
+      again: null,
+      coords: [[sp.lon, sp.lat]],
+      fallbacks: [],
+      next: visit(k + 1, done, false, sp.id),
+    });
+    return key;
+  }
+
   const root = visit(0, 0, false);
 
   // Our saved plan, read as a path through the tree. A day without a saved stage is a harbour day.
-  const savedDays = new Set([...ctx.saved.values()].map((v) => v.day));
+  const savedDays = new Set([...ctx.saved.values(), ...ctx.hops].map((v) => v.day));
   const anySaved = dates.some((D) => savedDays.has(D));
   let saved: PathPick[] | null = null;
   let changed: ThreeDays["changed"] = null;
   if (anySaved) {
     saved = [];
     let done = 0;
+    let stopAt = "";
     let key = root;
     for (let k = 0; k < dates.length; k++) {
       const node = nodes[key];
       if (!node) break;
       const st = ctx.ahead[done];
-      const sv = st && ctx.saved.get(st.index);
+      const hop = !stopAt && st ? ctx.hops.find((h) => h.stage === st.index && h.day === dates[k]) : undefined;
+      const sv = hop ?? (st && ctx.saved.get(st.index));
       const sv2 = ctx.ahead[done + 1] && ctx.saved.get(ctx.ahead[done + 1].index);
-      const id: ChoiceId = sv?.day === dates[k] ? (sv2?.day === dates[k] && node.choices.some((c) => c.id === "two") ? "two" : "one") : "stay";
+      const id: ChoiceId = hop?.stopId ? `hop:${hop.stopId}` : sv?.day === dates[k] ? (!stopAt && sv2?.day === dates[k] && node.choices.some((c) => c.id === "two") ? "two" : "one") : "stay";
       const c = node.choices.find((x) => x.id === id) ?? node.choices.find((x) => x.id === "stay")!;
       const dep = sv?.departure ? Date.parse(sv.departure) / 1000 : null;
       // The forecast's departure closest to the saved one.
@@ -294,7 +415,11 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
         if (sv.gustKn != null && run.gust - sv.gustKn >= 2) bits.push(t.tdChanged.replace("{v}", String(run.gust)).replace("{w}", String(sv.gustKn)));
         if (bits.length) changed = { day: k, text: bits.join(" ") };
       }
-      done += c.id === "one" ? 1 : c.id === "two" ? 2 : 0;
+      if (c.id.startsWith("hop:")) stopAt = c.id.slice(4);
+      else if (c.id !== "stay") {
+        done += c.id === "two" ? 2 : 1;
+        stopAt = "";
+      }
       key = c.next;
     }
   }

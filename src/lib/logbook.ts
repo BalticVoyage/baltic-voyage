@@ -63,9 +63,14 @@ async function weatherThatWas(lat: number, lon: number, from: number, to: number
 
 /** The saved plan for this day, if any (what we meant to do). */
 async function plannedFor(db: SupabaseClient, day: string) {
-  const { data } = await db.from("stage_plans").select("departure, arrival, wind_kn, gust_kn, verdict, from:waypoints!stage_plans_from_wp_fkey(name), to:waypoints!stage_plans_to_wp_fkey(name)").eq("day", day).order("departure");
+  const { data } = await db.from("stage_plans").select("departure, arrival, wind_kn, gust_kn, verdict, part, from:waypoints!stage_plans_from_wp_fkey(name), to:waypoints!stage_plans_to_wp_fkey(name), stop:fallback_harbours(name)").eq("day", day).order("departure");
   if (!data?.length) return null;
   const name = (x: unknown) => (x as { name?: string } | null)?.name ?? null;
+  // A day to or from a fallback harbour: that harbour is the end (or the start).
+  for (const r of data) {
+    if (r.part === "to") r.to = r.stop;
+    if (r.part === "from") r.from = r.stop;
+  }
   return {
     departure: data[0].departure,
     arrival: data[data.length - 1].arrival,

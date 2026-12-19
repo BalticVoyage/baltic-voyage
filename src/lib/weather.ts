@@ -72,6 +72,25 @@ export type Verdict = "go" | "caution" | "nogo" | "unknown";
 /** One step of a simulated passage. `course`: course over ground to sail (°); `twd`: where the wind comes from (°). */
 export type TracePoint = { t: number; lat: number; lon: number; kn: number; tws: number; twa: number; gust: number; motoring: boolean; course: number; twd: number };
 
+/** How the boat moves: heel and sea motion, 0 easy, 1 some, 2 a lot. sea is null without wave data. */
+export type Comfort = { heel: 0 | 1 | 2; sea: 0 | 1 | 2 | null; seaFrom: "ahead" | "beam" | "behind" | null; waveM: number | null };
+/** One stretch of the passage sailed the same way: on the wind, reaching, running or under motor. */
+export type SailSeg = {
+  kind: "beat" | "close" | "reach" | "broad" | "run" | "motor";
+  /** The side the wind comes over (null when beating or running: both tacks or gybes). */
+  tack: "port" | "starboard" | null;
+  start: number;
+  end: number;
+  nm: number;
+  /** Where along the passage it starts and ends, 0–1. */
+  from: number;
+  to: number;
+  tws: number;
+  twsMax: number;
+  /** Reefs suggested by the wind (a rough guide for a Vega). */
+  reef: 0 | 1 | 2;
+};
+
 export type Run = {
   /** Only when simulate() is asked for it (map view). */
   trace?: TracePoint[];
@@ -90,9 +109,30 @@ export type Run = {
   verdict: Verdict;
   nogo: Reason[];
   caution: Reason[];
+  comfort?: Comfort;
+  sailPlan?: SailSeg[];
 };
 
 const R = Math.PI / 180;
+
+/** Heel 0–2 from wind and point of sail (sailing only; reefing keeps it moderate, so this is how lively it feels). */
+export function heelLevel(twa: number, tws: number): 0 | 1 | 2 {
+  if (twa < 70) return tws < 10 ? 0 : tws < 15 ? 1 : 2;
+  if (twa < 120) return tws < 14 ? 0 : tws < 19 ? 1 : 2;
+  return 0;
+}
+/** Sea motion 0–2 from wave height, harder when the waves come from ahead or the beam. */
+export function seaLevel(twa: number, wave: number): 0 | 1 | 2 {
+  const eff = wave * (twa < 60 ? 1.2 : twa < 120 ? 1.1 : 0.9);
+  return eff < 0.5 ? 0 : eff < 1.0 ? 1 : 2;
+}
+function segKind(twa: number): SailSeg["kind"] {
+  return twa < BEAT_TWA ? "beat" : twa < 75 ? "close" : twa < 115 ? "reach" : twa < 150 ? "broad" : "run";
+}
+function reefFor(kind: SailSeg["kind"], tws: number): 0 | 1 | 2 {
+  const [one, two] = kind === "beat" || kind === "close" ? [15, 20] : kind === "reach" ? [18, 23] : [22, 27];
+  return tws >= two ? 2 : tws >= one ? 1 : 0;
+}
 const BEAT_TWA = 55;
 
 export function bearing(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -196,6 +236,13 @@ export function simulate(
   const sail = { upwind: 0, reach: 0, downwind: 0 };
   let beyond = false;
   const trace: TracePoint[] | undefined = opts.trace ? [] : undefined;
+  const heelH = [0, 0, 0];
+  const seaH = [0, 0, 0];
+  const seaFromH = { ahead: 0, beam: 0, behind: 0 };
+  let anyWave = false;
+  const segs: SailSeg[] = [];
+  const totalSteps = steps.reduce((a, x) => a + x.nm, 0) || 1;
+  let doneNm = 0;
   for (const s of steps) {
     let k = 0;
     for (let i = 1; i < samples.length; i++) if (Math.abs(samples[i].along - s.along) < Math.abs(samples[k].along - s.along)) k = i;
@@ -230,12 +277,40 @@ export function simulate(
       v += Math.cos(wx.dir * R) * s.nm;
     }
     const h = s.nm / kn;
+    if (s.mode !== "canal") {
+      if (!motoring) heelH[heelLevel(twa, wx.wind)] += h;
+      if (wx.wave != null) {
+        anyWave = true;
+        const lv = seaLevel(twa, wx.wave);
+        seaH[lv] += h;
+        if (lv > 0) seaFromH[twa < 60 ? "ahead" : twa < 120 ? "beam" : "behind"] += h;
+      }
+    }
+    // The sail plan: consecutive steps sailed the same way make one stretch.
+    const kind: SailSeg["kind"] = motoring ? "motor" : segKind(twa);
+    const rel = (wx.dir - s.course + 360) % 360;
+    const tack: SailSeg["tack"] = kind === "beat" || kind === "run" || kind === "motor" ? null : rel < 180 ? "starboard" : "port";
+    const last = segs[segs.length - 1];
+    if (last && last.kind === kind && last.tack === tack) {
+      last.end = t + h * 3600;
+      last.tws = (last.tws * last.nm + wx.wind * s.nm) / (last.nm + s.nm);
+      last.nm += s.nm;
+      last.to = (doneNm + s.nm) / totalSteps;
+      last.twsMax = Math.max(last.twsMax, wx.wind);
+      if (kind !== "motor") last.reef = Math.max(last.reef, reefFor(kind, wx.wind)) as 0 | 1 | 2;
+    } else {
+      segs.push({ kind, tack, start: t, end: t + h * 3600, nm: s.nm, from: doneNm / totalSteps, to: (doneNm + s.nm) / totalSteps, tws: wx.wind, twsMax: wx.wind, reef: kind === "motor" ? 0 : reefFor(kind, wx.wind) });
+    }
+    doneNm += s.nm;
     trace?.push({ t: t + (h * 3600) / 2, lat: s.lat, lon: s.lon, kn, tws: wx.wind, twa, gust: wx.gust, motoring, course: s.course, twd: wx.dir });
     if (motoring) motorH += h;
     t += h * 3600;
   }
   const hours = (t - departure) / 3600;
   const totalNm = steps.reduce((a, s) => a + s.nm, 0) || 1;
+  // A level counts when it lasts at least 45 min and a fifth of the passage.
+  const level = (byLevel: number[]) => (([2, 1].find((l) => byLevel[l] >= Math.max(0.75, hours * 0.2)) ?? 0) as 0 | 1 | 2);
+  const seaFrom = (Object.entries(seaFromH).sort((a, b) => b[1] - a[1])[0] ?? [null, 0]) as [Comfort["seaFrom"], number];
   const run: Run = {
     departure,
     arrival: t,
@@ -253,7 +328,10 @@ export function simulate(
     nogo: [],
     caution: [],
     trace,
+    comfort: { heel: level(heelH), sea: anyWave ? level(seaH) : null, seaFrom: seaFrom[1] > 0 ? seaFrom[0] : null, waveM: null },
+    sailPlan: mergeSegs(segs),
   };
+  run.comfort!.waveM = maxWave;
   if (beyond) {
     run.verdict = "unknown";
     run.nogo.push({ k: "beyond" });
@@ -261,6 +339,27 @@ export function simulate(
   }
   judge(run, lim, day, opts);
   return run;
+}
+
+/** Stretches shorter than 1.5 nm join the one before (or after): a plan, not every wiggle of the route. */
+function mergeSegs(segs: SailSeg[]): SailSeg[] {
+  const out: SailSeg[] = [];
+  for (const g of segs) {
+    const last = out[out.length - 1];
+    if (last && (g.nm < 1.5 || (last.kind === g.kind && last.tack === g.tack))) {
+      last.end = g.end;
+      last.to = g.to;
+      last.tws = (last.tws * last.nm + g.tws * g.nm) / (last.nm + g.nm);
+      last.nm += g.nm;
+      last.twsMax = Math.max(last.twsMax, g.twsMax);
+      last.reef = Math.max(last.reef, g.reef) as 0 | 1 | 2;
+    } else out.push({ ...g });
+  }
+  if (out.length > 1 && out[0].nm < 1.5) {
+    const [a, b] = out;
+    out.splice(0, 2, { ...b, start: a.start, from: a.from, nm: a.nm + b.nm });
+  }
+  return out.map((g) => ({ ...g, tws: Math.round(g.tws), twsMax: Math.round(g.twsMax), nm: Math.round(g.nm * 10) / 10, from: Math.round(g.from * 1000) / 1000, to: Math.round(g.to * 1000) / 1000 }));
 }
 
 const NEAR = 0.85; // within 15 % of a limit counts as "watch out"

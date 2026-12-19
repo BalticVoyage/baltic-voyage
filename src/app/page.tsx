@@ -11,7 +11,7 @@ import { buildStages, progressAlongRoute, type Stage, type Waypoint } from "@/li
 import { nowS, todayStatus, type TodayStatus } from "@/lib/today";
 import { clockAt, localDate, tzFor } from "@/lib/tz";
 import { POST_COLS, toPosts } from "@/lib/posts";
-import { loadStagePlan } from "@/lib/stagePlans";
+import { loadHops, loadStagePlan, stagePlanRows, type SavedHop } from "@/lib/stagePlans";
 import { windowsFor } from "@/lib/windows";
 import { bearing, trueWindAngle } from "@/lib/weather";
 import { compass, pointOfSail } from "@/lib/pointOfSail";
@@ -43,7 +43,8 @@ export default async function Home() {
     ? todayStatus({ stages, progressNm, last: last ? { t: Date.parse(last.t) / 1000, lat: last.lat, lon: last.lon, kn: last.kn } : null, now, today, startDate: settings.startDate, endDate: settings.endDate })
     : null;
   const tripDays = settings ? Math.round((Date.parse(settings.endDate) - Date.parse(settings.startDate)) / 86_400_000) + 1 : 0;
-  const saved = active && stages.length ? await loadStagePlan(db, active.id, stages) : new Map();
+  const planRows = active && stages.length ? stagePlanRows(db, active.id) : null;
+  const [saved, hops] = active && planRows ? await Promise.all([loadStagePlan(db, active.id, stages, planRows), loadHops(db, active.id, stages, planRows)]) : [new Map(), [] as SavedHop[]];
   const [post] = postRows?.length ? await toPosts(db, postRows as never[], locale, auth.user?.id ?? "") : [];
 
   const dateLine = new Date(`${today}T12:00:00Z`).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -67,7 +68,7 @@ export default async function Home() {
           : null;
   const focus = status?.phase === "underway" ? status.stage : status?.phase === "harbour" || status?.phase === "before" ? status.next : null;
   const plannedFocus = focus ? saved.get(focus.index) : undefined;
-  const threeDays = nextThreeDays(saved, stages, now, today, t, locale);
+  const threeDays = nextThreeDays(saved, hops, stages, now, today, t, locale);
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
@@ -126,18 +127,19 @@ export default async function Home() {
 }
 
 /** "Next 3 days: Sun Rødvig, Mon Klintholm, Tue harbour day", from our saved plan; null when nothing is planned. */
-function nextThreeDays(saved: Map<number, { day: string; departure: string | null }>, stages: Stage[], now: number, today: string, t: Messages, locale: Locale) {
+function nextThreeDays(saved: Map<number, { day: string; departure: string | null }>, hops: SavedHop[], stages: Stage[], now: number, today: string, t: Messages, locale: Locale) {
   const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-  const leavesToday = [...saved.values()].some((v) => v.day === today && v.departure && Date.parse(v.departure) / 1000 > now);
+  const leavesToday = [...saved.values(), ...hops].some((v) => v.day === today && v.departure && Date.parse(v.departure) / 1000 > now);
   const start = leavesToday ? today : addDay(today, 1);
   const dates = [0, 1, 2].map((n) => addDay(start, n));
   const byDay = new Map<string, number[]>();
   for (const [i, v] of saved) if (dates.includes(v.day)) byDay.set(v.day, [...(byDay.get(v.day) ?? []), i]);
-  if (!byDay.size) return null;
+  const hopOn = new Map(hops.filter((h) => dates.includes(h.day)).map((h) => [h.day, h.stopName ?? ""]));
+  if (!byDay.size && !hopOn.size) return null;
   const items = dates.map((d) => {
     const label = new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
     const last = Math.max(...(byDay.get(d) ?? [-1]));
-    return `${label} ${last >= 0 ? stages[last].to.name : t.tdTodayStay}`;
+    return `${label} ${hopOn.get(d) || (last >= 0 ? stages[last].to.name : t.tdTodayStay)}`;
   });
   return t.tdTodayLine.replace("{x}", items.join(", "));
 }

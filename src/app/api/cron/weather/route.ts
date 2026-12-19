@@ -6,6 +6,7 @@ import { windowsFor } from "@/lib/windows";
 import { getState, setState } from "@/lib/cronState";
 import { sendForecastAlerts } from "@/lib/alerts";
 import { runLogJob } from "@/lib/logbook";
+import { loadFallbacks } from "@/lib/fallbacks";
 
 export const maxDuration = 60;
 
@@ -26,7 +27,9 @@ export async function POST() {
   const pos = await loadBoatPosition(db, stages, plan.waypoints, settings);
   const inReach = pos.reach.stages.map((i) => stages[i]);
   // Refreshes every saved forecast older than 3 h (so every third run asks Open-Meteo).
-  const windows = await windowsFor(inReach, plan.waypoints, settings);
+  const fallbacks = await loadFallbacks(db, plan.id);
+  const stops = fallbacks.map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, kept: f.kept, fromWp: f.fromWp }));
+  const windows = await windowsFor(inReach, plan.waypoints, settings, stops);
   const failed = windows.filter((w) => "failed" in w).length;
   const alerts = await sendForecastAlerts(db, plan, stages, windows, settings).catch((e) => {
     console.error("alerts failed", e);

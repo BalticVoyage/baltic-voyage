@@ -43,6 +43,8 @@ export async function saveDays(path: PathPick[]): Promise<{ ok: true } | { error
       wind_kn: l.wind,
       gust_kn: l.gust,
       option: "steady",
+      stop_id: l.stop ?? null,
+      part: l.part ?? null,
       saved_by: userId,
       saved_at: at,
     };

@@ -55,7 +55,7 @@ export function pickRun(w: StageWx, date: string, opt: PlanOption, s: PlannerSet
   const minH = earliestHour(opt, s);
   const pref = Number(s.preferredDeparture.slice(0, 2)) + Number(s.preferredDeparture.slice(3, 5)) / 60;
   const runs = d.runs.filter((r) => r.departure >= notBefore && (w.overnight || notBefore > 0 || localHour(r.departure, w.fromOffset) >= minH - 1e-6));
-  const cost = (r: Run) => RANK[r.verdict] * 1000 + 0.3 * Math.abs(localHour(r.departure, w.fromOffset) - Math.max(pref, minH)) + r.hours * 0.2 + r.motorHours * 0.2;
+  const cost = (r: Run) => RANK[r.verdict] * 1000 + 0.3 * Math.abs(localHour(r.departure, w.fromOffset) - Math.max(pref, minH)) + r.hours * 0.2 + r.motorHours * 0.2 + ((r.comfort?.heel ?? 0) + (r.comfort?.sea ?? 0)) * 0.4;
   return [...runs].sort((a, b) => cost(a) - cost(b))[0];
 }
 

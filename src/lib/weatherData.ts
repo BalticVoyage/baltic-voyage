@@ -5,7 +5,7 @@ import { buildStages, type Stage } from "./plan";
 import { unstable_cache } from "next/cache";
 import { loadBoatPosition, loadPlans, loadSettings, trackFor, type FullSettings, type Plan } from "./planData";
 import { windowsFor, type StageWindows } from "./windows";
-import { loadStagePlan, stagePlanRows, type SavedStage } from "./stagePlans";
+import { loadHops, loadStagePlan, stagePlanRows, type SavedHop, type SavedStage } from "./stagePlans";
 import { fallbackRows, loadFallbacks, type Fallback } from "./fallbacks";
 import type { StageWx } from "./planner";
 
@@ -21,6 +21,8 @@ export type WeatherContext = {
   /** Local dates (at the boat) that the plan and the matrix cover. */
   dates: string[];
   saved: Map<number, SavedStage>;
+  /** Saved days that end at a fallback harbour (the first part of a stage). */
+  hops: SavedHop[];
   /** Fallback harbours of the active route, kept and proposed. */
   fallbacks: Fallback[];
   fetchedAt: number | null;
@@ -44,7 +46,8 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
   const stages = buildStages(plan.waypoints, settings);
   const pos = await loadBoatPosition(db, stages, plan.waypoints, settings, track);
   const ahead = pos.reach.stages.filter((i) => i >= pos.next).map((i) => stages[i]);
-  const [res, saved, fallbacks] = await Promise.all([cachedWindows(ahead, plan, settings), loadStagePlan(db, plan.id, stages, savedRows), loadFallbacks(db, plan.id, fbRows)]);
+  const fallbacks = await loadFallbacks(db, plan.id, fbRows);
+  const [res, saved, hops] = await Promise.all([cachedWindows(ahead, plan, settings, fallbacks), loadStagePlan(db, plan.id, stages, savedRows), loadHops(db, plan.id, stages, savedRows)]);
   const windows = new Map<number, StageWindows>();
   const failed: Stage[] = [];
   for (const w of res) {
@@ -66,6 +69,7 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
     failed,
     dates,
     saved,
+    hops,
     fallbacks,
     fetchedAt: times.length ? Math.min(...times) : null,
     stale: times.length > 0 && Date.now() / 1000 - Math.min(...times) > 4 * 3600,
@@ -80,12 +84,13 @@ export const asStageWx = (w: Map<number, StageWindows>) => w as unknown as Map<n
  * saved forecasts and simulating every departure is the slow part of the weather pages.
  * A stage that failed is never cached; the next visit tries again.
  */
-async function cachedWindows(ahead: Stage[], plan: Plan, settings: FullSettings) {
-  const key = ["windows-v1", plan.id, ahead.map((s) => s.index).join(","), JSON.stringify(settings)];
+async function cachedWindows(ahead: Stage[], plan: Plan, settings: FullSettings, fallbacks: Fallback[]) {
+  const stops = fallbacks.map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, kept: f.kept, fromWp: f.fromWp }));
+  const key = ["windows-v2", plan.id, ahead.map((s) => s.index).join(","), JSON.stringify(settings), stops.map((x) => `${x.id}${x.kept ? "k" : ""}`).join(",")];
   try {
     return await unstable_cache(
       async () => {
-        const res = await windowsFor(ahead, plan.waypoints, settings);
+        const res = await windowsFor(ahead, plan.waypoints, settings, stops);
         if (res.some((w) => "failed" in w)) throw new Error("not caching a failed forecast");
         return res;
       },
@@ -93,6 +98,6 @@ async function cachedWindows(ahead: Stage[], plan: Plan, settings: FullSettings)
       { revalidate: 600, tags: ["forecast"] },
     )();
   } catch {
-    return windowsFor(ahead, plan.waypoints, settings);
+    return windowsFor(ahead, plan.waypoints, settings, stops);
   }
 }

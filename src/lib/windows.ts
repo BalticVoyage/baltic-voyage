@@ -3,7 +3,8 @@ import "server-only";
 import type { Stage, Waypoint } from "./plan";
 import type { FullSettings } from "./planData";
 import { fetchHarbourDays, fetchStageForecast, fetchWindGrid, type HarbourDays, type WindGrid } from "./openMeteo";
-import { bestRun, candidateDepartures, samplePoints, simulate, stageSteps, type DayInfo, type Limits, type Run, type StageForecast } from "./weather";
+import { bearing, bestRun, candidateDepartures, samplePoints, simulate, stageSteps, type DayInfo, type Limits, type Run, type StageForecast, type Step } from "./weather";
+import { haversineNm } from "./track";
 
 export type DayWindow = { day: DayInfo; runs: Run[]; best: Run | undefined };
 /** Wind along the stage per hour, averaged over its sample points; low/high = range of the three models. */
@@ -18,7 +19,33 @@ export type StageWindows = {
   hourly: Hourly;
   /** When the forecast was fetched (unix). */
   fetchedAt: number | null;
+  /** Fallback harbours on this stage as places to end a day: going there, and going on from there. */
+  stops: StopWindows[];
 };
+
+export type StopInput = { id: string; name: string; lat: number; lon: number; alongNm: number; kept: boolean };
+export type StopWindows = StopInput & { toNm: number; fromNm: number; to: DayWindow[]; from: DayWindow[] };
+const STOP_DAYS = 4; // the 3 days we plan, from today
+
+/**
+ * The stage cut at a fallback harbour: along the route to the point abeam of it, then straight in (and back out).
+ * The steps keep the stage's distances along, so the forecast of the stage serves them too.
+ */
+export function stopSteps(steps: Step[], pts: Waypoint[], stop: StopInput, routeFactor: number) {
+  let hav = 0;
+  for (let i = 1; i < pts.length; i++) hav += haversineNm(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+  const total = steps.reduce((a, x) => a + x.nm, 0);
+  const a = (stop.alongNm * total) / (hav || 1);
+  const before = steps.filter((x) => x.along < a);
+  const after = steps.filter((x) => x.along >= a);
+  const p = before.at(-1) ?? after[0];
+  if (!p) return null;
+  const off = haversineNm(p.lat, p.lon, stop.lat, stop.lon) * routeFactor;
+  const n = Math.max(1, Math.ceil(off / 2));
+  const line = (fromLat: number, fromLon: number, toLat: number, toLon: number): Step[] =>
+    Array.from({ length: n }, (_, j) => ({ lat: fromLat + ((toLat - fromLat) * (j + 0.5)) / n, lon: fromLon + ((toLon - fromLon) * (j + 0.5)) / n, nm: off / n, course: bearing(fromLat, fromLon, toLat, toLon), mode: "sail" as const, along: a }));
+  return { to: [...before, ...line(p.lat, p.lon, stop.lat, stop.lon)], from: [...line(stop.lat, stop.lon, p.lat, p.lon), ...after] };
+}
 
 const mean = (xs: (number | null | undefined)[]) => {
   const v = xs.filter((x): x is number => x != null);
@@ -50,7 +77,7 @@ export function hourlyOf(fc: StageForecast): Hourly {
 
 const OVERNIGHT_H = 14; // longer than a long summer day: plan it as a night passage
 
-export async function stageWindows(stage: Stage, wps: Waypoint[], s: FullSettings, origin: HarbourDays, dest: HarbourDays, now = Date.now() / 1000): Promise<StageWindows> {
+export async function stageWindows(stage: Stage, wps: Waypoint[], s: FullSettings, origin: HarbourDays, dest: HarbourDays, now = Date.now() / 1000, stopsIn: StopInput[] = []): Promise<StageWindows> {
   const pts = wps.filter((w) => w.seq >= stage.from.seq && w.seq <= stage.to.seq);
   const steps = stageSteps(pts, s.routeFactor);
   const samples = samplePoints(steps);
@@ -67,7 +94,24 @@ export async function stageWindows(stage: Stage, wps: Waypoint[], s: FullSetting
       .map((dep) => simulate(steps, samples, fc, dep, lim, day, opts));
     return { day, runs, best: bestRun(runs, o.start + (ph * 60 + pm) * 60) };
   });
+  // Half a stage to a fallback harbour, and on from it the next day: same forecast, cut route.
+  const sum = (xs: Step[]) => xs.reduce((a, x) => a + x.nm, 0);
+  const stops: StopWindows[] = stopsIn.flatMap((st) => {
+    const cut = stopSteps(steps, pts, st, s.routeFactor);
+    if (!cut) return [];
+    const part = (ss: Step[]) =>
+      origin.days.slice(0, STOP_DAYS).map((o) => {
+        const day = dest.days.find((d) => d.date === o.date) ?? o;
+        const nominal = (stage.hours * sum(ss)) / (sum(steps) || 1);
+        const runs = candidateDepartures(o.start, { overnight: false })
+          .filter((dep) => dep > now - 1800)
+          .map((dep) => simulate(ss, samples, fc, dep, lim, day, { overnight: false, nominalHours: nominal }));
+        return { day, runs, best: bestRun(runs, o.start + (ph * 60 + pm) * 60) };
+      });
+    return [{ ...st, toNm: sum(cut.to), fromNm: sum(cut.from), to: part(cut.to), from: part(cut.from) }];
+  });
   return {
+    stops,
     stage,
     overnight,
     fromOffset: origin.offset,
@@ -80,9 +124,9 @@ export async function stageWindows(stage: Stage, wps: Waypoint[], s: FullSetting
 }
 
 /** One entry per stage; a stage whose forecast could not be fetched comes back as `{ stage, failed: true }`. */
-export async function windowsFor(stages: Stage[], wps: Waypoint[], s: FullSettings): Promise<(StageWindows | { stage: Stage; failed: true })[]> {
+export async function windowsFor(stages: Stage[], wps: Waypoint[], s: FullSettings, stops: (StopInput & { fromWp: string })[] = []): Promise<(StageWindows | { stage: Stage; failed: true })[]> {
   const harbours = await fetchHarbourDays(stages.flatMap((st) => [st.from, st.to]));
-  const res = await Promise.allSettled(stages.map((st, i) => stageWindows(st, wps, s, harbours[2 * i], harbours[2 * i + 1])));
+  const res = await Promise.allSettled(stages.map((st, i) => stageWindows(st, wps, s, harbours[2 * i], harbours[2 * i + 1], undefined, stops.filter((x) => x.fromWp === st.from.id))));
   return res.map((r, i) => {
     if (r.status === "fulfilled") return r.value;
     console.error("weather window failed for stage", stages[i].index + 1, r.reason, (r.reason as { cause?: unknown })?.cause);
