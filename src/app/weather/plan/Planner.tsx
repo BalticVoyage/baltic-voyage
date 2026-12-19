@@ -2,7 +2,8 @@
 // Plan the next 3 days (2 more as an outlook). Every choice is saved at once; the family sees it read-only.
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { VoyageMap, type MapPin, type MapRoute } from "@/components/VoyageMap";
+import { COMFORT_DOT, SailPlan, comfortText } from "@/components/SailPlan";
+import { VoyageMap, type MapPin, type MapBackup, type MapRoute } from "@/components/VoyageMap";
 import type { DayChoice, DayNode, DayRun, PathPick, ThreeDays, Tone } from "@/lib/threeDays";
 import type { Messages } from "@/lib/i18n";
 import { saveDays } from "../actions";
@@ -127,64 +128,18 @@ function Facts({ run, nm, L }: { run: DayRun; nm: number; L: TdLabels }) {
   );
 }
 
-const COMFORT_DOT = ["#1f7a63", "#c98a12", "#b23a2a"];
 function Comfort({ run, L, cell, label, value }: { run: DayRun; L: TdLabels; cell: string; label: string; value: string }) {
   const c = run.comfort;
   if (!c) return null;
-  const lv = Math.max(c.heel, c.sea ?? 0);
-  const w = c.waveM != null ? (Math.round(c.waveM * 10) / 10).toLocaleString() : "";
-  const sea = c.sea == null ? L.tdNoWaves : c.sea === 0 ? L.tdFlat : (c.seaFrom === "ahead" ? L.tdSeaAhead : c.seaFrom === "beam" ? L.tdSeaBeam : L.tdSeaBehind).replace("{w}", w);
-  const heel = c.heel === 2 ? L.tdHeelLots : c.heel === 1 ? L.tdHeelSome : null;
+  const { level: lv, word, detail } = comfortText(c, L);
   return (
     <div className={cell}>
       <span className={label}>{L.tdComfort}</span>
       <span className={`flex items-center gap-1.5 ${value}`}>
         <span className="h-2 w-2 rounded-full" style={{ background: COMFORT_DOT[lv] }} aria-hidden="true" />
-        {[L.tdEasy, L.tdSome, L.tdLively][lv]}
+        {word}
       </span>
-      <span className="text-[12px] text-muted">{[heel, sea].filter(Boolean).join(", ")}</span>
-    </div>
-  );
-}
-
-/** Stretch by stretch: how the passage is sailed, with reefs. */
-function SailPlan({ run, L }: { run: DayRun; L: TdLabels }) {
-  if (!run.plan.length) return null;
-  const tack = (t: string | null) => (t === "port" ? L.tdPort : L.tdStbd);
-  const text = (g: DayRun["plan"][number]) => {
-    const w = String(g.tws === g.twsMax ? g.tws : `${g.tws}–${g.twsMax}`);
-    const n1 = (x: number) => String(Math.round(x));
-    const base =
-      g.kind === "beat"
-        ? L.tdSegBeat.replace("{w}", w).replace("{s}", n1(g.nm * 1.45)).replace("{n}", n1(g.nm))
-        : g.kind === "close"
-          ? L.tdSegClose.replace("{tack}", tack(g.tack)).replace("{w}", w)
-          : g.kind === "reach"
-            ? L.tdSegReach.replace("{tack}", tack(g.tack)).replace("{w}", w)
-            : g.kind === "broad"
-              ? L.tdSegBroad.replace("{tack}", tack(g.tack)).replace("{w}", w)
-              : g.kind === "run"
-                ? L.tdSegRun.replace("{w}", w)
-                : L.tdSegMotor.replace("{n}", n1(g.nm));
-    return g.reef ? `${base}, ${g.reef === 2 ? L.tdReef2 : L.tdReef1}` : base;
-  };
-  return (
-    <div className="mt-5">
-      <h3 className="text-[15px] font-bold">{L.tdHowSail}</h3>
-      <ol className="mt-2 flex flex-col">
-        {run.plan.map((g, i) => (
-          <li key={i} className="flex gap-3 border-t border-hair py-2 text-sm first:border-t-0">
-            <span className="w-[92px] shrink-0 text-muted tabular-nums">
-              {g.start}–{g.end}
-            </span>
-            <span className="flex items-start gap-2">
-              <span className={`mt-1.5 h-2 w-3 shrink-0 rounded-sm ${g.kind === "motor" ? "border border-dashed border-ink/60" : "bg-magenta"}`} aria-hidden="true" />
-              {text(g)}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-1 text-[12px] text-muted">{L.tdSailNote}</p>
+      <span className="text-[12px] text-muted">{detail}</span>
     </div>
   );
 }
@@ -277,9 +232,10 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
     return () => clearTimeout(t);
   }, [sig, crew]);
 
-  const { routes, pins } = useMemo(() => {
+  const { routes, pins, backups } = useMemo(() => {
     const routes: MapRoute[] = [];
     const pins: MapPin[] = [];
+    const backups: MapBackup[] = [];
     p.steps.forEach((x, i) => {
       if (x.c.coords.length < 2) return;
       if (i === k && x.run?.plan.length) {
@@ -288,11 +244,11 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
       } else routes.push({ id: `d${i}-${x.c.id}`, color: i === k ? "#a3176b" : "#13294b", active: true, strong: i === k, coords: x.c.coords, harbours: [] });
       const [lon, lat] = x.c.coords.at(-1)!;
       pins.push({ lon, lat, label: d.days[i].short, text: `${d.days[i].heading}: ${x.c.dest}`, tone: i === k ? "magenta" : "plum" });
-      if (i === k) for (const f of x.c.fallbacks) pins.push({ lon: f.lon, lat: f.lat, label: "⚓", text: f.name, tone: "plum" });
+      if (i === k) for (const f of x.c.fallbacks) backups.push({ lon: f.lon, lat: f.lat, text: f.name });
     });
     const c0 = p.steps[0].c.coords[0];
     if (c0) routes.push({ id: "start", color: "#13294b", active: true, coords: [c0, c0], harbours: [{ name: p.steps[0].node.from, lon: c0[0], lat: c0[1] }] });
-    return { routes, pins };
+    return { routes, pins, backups };
   }, [p.steps, k, d.days]);
 
   const select = (i: number) => {
@@ -305,7 +261,7 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
   return (
     <div className="flex w-full flex-col">
       <div className="relative h-[38vh] min-h-[260px] overflow-hidden bg-mist">
-        <VoyageMap compact track={[]} fit="routes" routes={routes} pins={pins} />
+        <VoyageMap compact track={[]} fit="routes" routes={routes} pins={pins} backups={backups} backupsMinZoom={0} />
         <div className="pointer-events-none absolute top-5 left-5 [text-shadow:0_0_10px_#fff,0_0_4px_#fff,0_0_2px_#fff]">
           <p className="text-[13px] text-muted">{L.tdFrom.replace("{h}", p.steps[0].node.from)}</p>
           <h1 className="font-serif text-[38px] leading-none font-semibold">{L.tdTitle}</h1>
@@ -355,7 +311,6 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
                         </span>
                         <span className="flex items-center gap-1.5 text-[13px] text-muted">
                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[r?.tone ?? "rest"] }} aria-hidden="true" />
-                          {c.unchecked && <span className="text-caution">{L.tdUnchecked}, </span>}
                           {r ? L.tdChoiceLine.replace("{v}", c.id === "one" && c.badge !== r.assess ? `${c.badge}, ${r.assess.toLowerCase()}` : r.assess).replace("{nm}", String(c.nm)).replace("{d}", r.dur) : c.badge}
                         </span>
                       </span>
@@ -394,7 +349,7 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
               <div className="mt-3">
                 <Facts run={st.run} nm={st.c.nm} L={L} />
               </div>
-              <SailPlan run={st.run} L={L} />
+              <SailPlan plan={st.run.plan} L={L} />
               {st.c.id === "two" && <p className="mt-2 text-sm text-muted">{st.c.why}</p>}
               <div className="mt-4">
                 <h3 className="text-[15px] font-bold">{L.tdFallbacks}</h3>
@@ -402,10 +357,9 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
                   <ul className="mt-1 flex flex-col gap-1 text-sm">
                     {st.c.fallbacks.map((f) => (
                       <li key={f.name} className="flex items-baseline gap-2">
-                        <span className="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-plum" aria-hidden="true" />
+                        <span className="h-2.5 w-2.5 shrink-0 translate-y-[1px] rounded-full border-[1.5px] border-muted" aria-hidden="true" />
                         <span>
                           {L.tdFallbackLine.replace("{h}", f.name).replace("{along}", String(f.along)).replace("{off}", String(f.off))}
-                          {!f.kept && <span className="text-muted"> ({L.tdUnchecked})</span>}
                         </span>
                       </li>
                     ))}
@@ -413,6 +367,9 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
                 ) : (
                   <p className="mt-1 text-sm text-muted">{L.tdNoFallback}</p>
                 )}
+                <Link href="/nearby" className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-magenta">
+                  {L.tdNearby}
+                </Link>
               </div>
             </div>
           ) : (

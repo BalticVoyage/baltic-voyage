@@ -27,7 +27,26 @@ maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 /** Labelled markers on the map, e.g. where the boat is expected to be for a fixed date. */
 export type MapPin = { lat: number; lon: number; label: string; text: string; tone?: "plum" | "magenta" };
 
-export function VoyageMap({ track, routes = [], fit = "track", pins = [], compact = false }: { track: TrackPoint[]; routes?: MapRoute[]; fit?: "track" | "routes"; pins?: MapPin[]; compact?: boolean }) {
+/** Backup harbours: small hollow rings, only from `backupsMinZoom` on so they never crowd the overview. */
+export type MapBackup = { lat: number; lon: number; text: string };
+
+export function VoyageMap({
+  track,
+  routes = [],
+  fit = "track",
+  pins = [],
+  compact = false,
+  backups = [],
+  backupsMinZoom = 9,
+}: {
+  track: TrackPoint[];
+  routes?: MapRoute[];
+  fit?: "track" | "routes";
+  pins?: MapPin[];
+  compact?: boolean;
+  backups?: MapBackup[];
+  backupsMinZoom?: number;
+}) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -111,6 +130,26 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [], compac
           });
         }
 
+        if (backups.length) {
+          map.addSource("backups", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: backups.map((b) => ({ type: "Feature", properties: { text: b.text }, geometry: { type: "Point", coordinates: [b.lon, b.lat] } })) },
+          });
+          map.addLayer({
+            id: "backups",
+            type: "circle",
+            source: "backups",
+            minzoom: backupsMinZoom,
+            paint: { "circle-radius": 4, "circle-opacity": 0, "circle-stroke-color": "#4a5d78", "circle-stroke-width": 1.5 },
+          });
+          // A larger invisible target, so a ring is easy to tap.
+          map.addLayer({ id: "backups-hit", type: "circle", source: "backups", minzoom: backupsMinZoom, paint: { "circle-radius": 14, "circle-opacity": 0 } });
+          map.on("click", "backups-hit", (e) => {
+            const f = e.features?.[0];
+            if (f) new maplibregl.Popup({ closeButton: false, maxWidth: "260px" }).setLngLat(e.lngLat).setText(String(f.properties?.text)).addTo(map);
+          });
+        }
+
         map.addSource("track", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } } });
         map.addLayer({
           id: "track",
@@ -155,7 +194,7 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [], compac
       cancelled = true;
       map?.remove();
     };
-  }, [track, routes, fit, pins, compact]);
+  }, [track, routes, fit, pins, compact, backups, backupsMinZoom]);
 
   // MapLibre's CSS makes its container position:relative, so size it inside a positioned wrapper.
   return (

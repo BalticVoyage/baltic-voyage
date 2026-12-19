@@ -171,6 +171,10 @@ function Underway({ s, tz, t }: { s: Extract<TodayStatus, { phase: "underway" }>
       <p className="text-sm text-muted">
         {t.sailedSince.replace("{done}", s.doneNm.toFixed(0)).replace("{total}", s.stage.nm.toFixed(0)).replace("{from}", s.stage.from.name)}
       </p>
+      <Link href="/nearby" className="flex min-h-14 flex-col justify-center rounded-[14px] border border-ink/20 bg-white px-4 py-2.5 no-underline">
+        <span className="font-serif text-[19px] italic">{t.nbButton}</span>
+        <span className="text-[13px] text-muted">{t.nbButtonNote}</span>
+      </Link>
     </section>
   );
 }

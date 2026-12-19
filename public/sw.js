@@ -17,3 +17,56 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// Offline copy of "Where can we go?": the page and the scripts it needs, refreshed while online.
+const OFFLINE = "voyage-offline-v1";
+const OFFLINE_PAGE = "/nearby";
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+/** Fetch the page and every script and font it refers to into the cache; drop scripts of older versions. */
+async function refreshOffline() {
+  const res = await fetch(OFFLINE_PAGE, { credentials: "same-origin", cache: "no-store" });
+  if (!res.ok || res.redirected) return; // signed out: keep the old copy
+  const html = await res.clone().text();
+  const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
+  const cache = await caches.open(OFFLINE);
+  await Promise.all(assets.map((a) => cache.match(a).then((hit) => hit || cache.add(a).catch(() => {}))));
+  await cache.put(OFFLINE_PAGE, res);
+  const keep = new Set(assets.map((a) => new URL(a, self.location.origin).href));
+  for (const req of await cache.keys()) {
+    const u = new URL(req.url);
+    if (u.pathname.startsWith("/_next/static/chunks/") && !keep.has(u.href)) await cache.delete(req);
+  }
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "refresh-offline") event.waitUntil(refreshOffline().catch(() => {}));
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === "navigate" && url.pathname === OFFLINE_PAGE) {
+    // Online: the live page (and keep it). Offline: the saved copy.
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok && !res.redirected) {
+            const copy = res.clone();
+            caches.open(OFFLINE).then((c) => c.put(OFFLINE_PAGE, copy));
+          }
+          return res;
+        })
+        .catch(async () => (await caches.match(OFFLINE_PAGE)) || Response.error()),
+    );
+    return;
+  }
+  if (url.pathname.startsWith("/_next/static/")) {
+    // Versioned files never change: the network when online, the saved copy when not.
+    event.respondWith(fetch(req).catch(async () => (await caches.match(req)) || Response.error()));
+  }
+});

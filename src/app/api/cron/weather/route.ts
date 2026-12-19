@@ -28,7 +28,7 @@ export async function POST() {
   const inReach = pos.reach.stages.map((i) => stages[i]);
   // Refreshes every saved forecast older than 3 h (so every third run asks Open-Meteo).
   const fallbacks = await loadFallbacks(db, plan.id);
-  const stops = fallbacks.map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, kept: f.kept, fromWp: f.fromWp }));
+  const stops = fallbacks.filter((f) => f.hop).map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, fromWp: f.fromWp }));
   const windows = await windowsFor(inReach, plan.waypoints, settings, stops);
   const failed = windows.filter((w) => "failed" in w).length;
   const alerts = await sendForecastAlerts(db, plan, stages, windows, settings).catch((e) => {

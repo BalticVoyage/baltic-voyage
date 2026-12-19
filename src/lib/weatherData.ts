@@ -23,7 +23,7 @@ export type WeatherContext = {
   saved: Map<number, SavedStage>;
   /** Saved days that end at a fallback harbour (the first part of a stage). */
   hops: SavedHop[];
-  /** Fallback harbours of the active route, kept and proposed. */
+  /** Backup harbours of the active route (not the hidden ones). */
   fallbacks: Fallback[];
   fetchedAt: number | null;
   /** The forecast shown is older than 4 h. */
@@ -85,8 +85,8 @@ export const asStageWx = (w: Map<number, StageWindows>) => w as unknown as Map<n
  * A stage that failed is never cached; the next visit tries again.
  */
 async function cachedWindows(ahead: Stage[], plan: Plan, settings: FullSettings, fallbacks: Fallback[]) {
-  const stops = fallbacks.map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, kept: f.kept, fromWp: f.fromWp }));
-  const key = ["windows-v2", plan.id, ahead.map((s) => s.index).join(","), JSON.stringify(settings), stops.map((x) => `${x.id}${x.kept ? "k" : ""}`).join(",")];
+  const stops = fallbacks.filter((f) => f.hop).map((f) => ({ id: f.id, name: f.name, lat: f.lat, lon: f.lon, alongNm: f.alongNm, fromWp: f.fromWp }));
+  const key = ["windows-v3", plan.id, ahead.map((s) => s.index).join(","), JSON.stringify(settings), stops.map((x) => x.id).join(",")];
   try {
     return await unstable_cache(
       async () => {

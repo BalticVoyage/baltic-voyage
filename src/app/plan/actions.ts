@@ -57,15 +57,17 @@ export async function deleteTripEvent(formData: FormData) {
   revalidatePath("/plan");
 }
 
-/** Fallback harbours: the crew keeps a proposal after checking it on the chart, or deletes it. */
-export async function keepFallback(formData: FormData) {
+/** Backup harbours: the crew hides one that does not suit us, and can bring them all back. */
+export async function hideFallback(formData: FormData) {
   const supabase = await createClient();
-  await supabase.from("fallback_harbours").update({ status: "kept" }).eq("id", String(formData.get("id") ?? ""));
+  await supabase.from("fallback_harbours").update({ status: "hidden" }).eq("id", String(formData.get("id") ?? ""));
   revalidatePath("/plan");
+  revalidatePath("/weather/plan");
 }
 
-export async function deleteFallback(formData: FormData) {
+export async function showHiddenFallbacks() {
   const supabase = await createClient();
-  await supabase.from("fallback_harbours").delete().eq("id", String(formData.get("id") ?? ""));
+  await supabase.from("fallback_harbours").update({ status: "proposed" }).eq("status", "hidden");
   revalidatePath("/plan");
+  revalidatePath("/weather/plan");
 }

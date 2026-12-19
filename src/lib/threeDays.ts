@@ -11,6 +11,11 @@ import { haversineNm } from "./track";
 import type { Locale, Messages } from "./i18n";
 import { reasonText, clock } from "@/app/weather/ui";
 
+/** The planner lists backup harbours this close to the line; the rest show on "Where can we go?". */
+const NEAR_WAY_NM = 6;
+/** ... and part-way along the leg, not next to where we leave or arrive. */
+const NEAR_END_NM = 4;
+
 export type Tone = "go" | "caution" | "nogo" | "rest";
 /** One stage of a departure, as saved in our plan. */
 export type Leg = { stage: number; dep: number; arr: number; verdict: Verdict; wind: number; gust: number; stop?: string; part?: "to" | "from" };
@@ -52,10 +57,8 @@ export type DayChoice = {
   ideasHref: string | null;
   again: string | null;
   coords: [number, number][];
-  /** Harbours to go in on the way if the weather turns: name, nm after leaving, nm off the route. */
-  fallbacks: { name: string; along: number; off: number; kept: boolean; lat: number; lon: number }[];
-  /** A fallback harbour nobody has checked on the chart yet. */
-  unchecked?: boolean;
+  /** Backup harbours close to the way (within NEAR_WAY_NM): name, nm after leaving, nm off the route. */
+  fallbacks: { name: string; along: number; off: number; lat: number; lon: number }[];
   /** Key of the next day's situation (a node), or of the outlook after day 3. */
   next: string;
 };
@@ -182,7 +185,9 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
   const fallbacksOf = (stages: Stage[]) => {
     let before = 0;
     return stages.flatMap((st) => {
-      const out = ctx.fallbacks.filter((f) => f.fromWp === st.from.id).map((f) => ({ name: f.name, along: Math.round(before + f.alongNm), off: Math.round(f.offNm * 10) / 10, kept: f.kept, lat: f.lat, lon: f.lon }));
+      const out = ctx.fallbacks
+        .filter((f) => f.fromWp === st.from.id && f.offNm <= NEAR_WAY_NM && f.alongNm >= NEAR_END_NM && f.alongNm <= st.nm - NEAR_END_NM)
+        .map((f) => ({ name: f.name, along: Math.round(before + f.alongNm), off: Math.round(f.offNm * 10) / 10, lat: f.lat, lon: f.lon }));
       before += st.nm;
       return out;
     });
@@ -280,7 +285,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
         }
       }
       // A short day: part-way to a fallback harbour, on to the stage's end another day.
-      // Recommended only when the full stage is not good, the hop is, and the crew has checked the harbour.
+      // Recommended only when the full stage is not good and the hop is.
       if (!w.overnight && !rest) {
         for (const sp of w.stops) {
           const runs = stopRuns(sp.to, D);
@@ -288,7 +293,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
           const i = pick ? runs.findIndex((r) => r.departure === pick.departure) : -1;
           if (i < 0) continue;
           const good = accepts(runs[i], "steady", s);
-          const rec: boolean = !ok1 && good && sp.kept && !hopRec;
+          const rec: boolean = !ok1 && good && !hopRec;
           hopRec ||= rec;
           choices.push({
             id: `hop:${sp.id}`,
@@ -305,7 +310,6 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
             again: null,
             coords: cutAt(coordsOf([st]), sp.alongNm, [sp.lon, sp.lat])[0],
             fallbacks: [],
-            unchecked: !sp.kept,
             next: visit(k + 1, done, false, sp.id),
           });
         }

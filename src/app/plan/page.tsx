@@ -11,7 +11,7 @@ import { SettingsForm } from "@/components/plan/SettingsForm";
 import { MakeActiveButton } from "@/components/plan/MakeActiveButton";
 import { FixedDates } from "@/components/plan/FixedDates";
 import { indicativeSchedule, type TripEvent } from "@/lib/schedule";
-import { loadFallbacks } from "@/lib/fallbacks";
+import { hiddenFallbacks, loadFallbacks } from "@/lib/fallbacks";
 import { Fallbacks } from "@/components/plan/Fallbacks";
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
@@ -61,8 +61,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   }));
   const eventAtStage = new Map<number, string>();
   for (const p of schedule.events) if (p.stagesDone > 0) eventAtStage.set(p.stagesDone - 1, p.event.title);
-  const fallbacks = await loadFallbacks(supabase, selected.plan.id);
-  for (const f of fallbacks) pins.push({ lat: f.lat, lon: f.lon, label: "⚓", text: `${t.fbTitle}: ${f.name}${f.kept ? "" : ` (${t.fbUnchecked})`}` });
+  const [fallbacks, hiddenCount] = await Promise.all([loadFallbacks(supabase, selected.plan.id), hiddenFallbacks(supabase, selected.plan.id)]);
+  const backups = fallbacks.map((f) => ({ lat: f.lat, lon: f.lon, text: `${t.fbTitle}: ${f.name}` }));
   const daysToStart = Math.ceil((Date.parse(`${settings.startDate}T00:00:00Z`) - now.getTime()) / 86_400_000);
 
   const endLabel = new Date(`${settings.endDate}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
@@ -108,7 +108,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         )}
 
         <div className="relative h-[380px] overflow-hidden rounded-2xl bg-mist">
-          <VoyageMap track={track} routes={routes} fit="routes" pins={pins} />
+          <VoyageMap track={track} routes={routes} fit="routes" pins={pins} backups={backups} />
         </div>
         <p className="-mt-3 text-xs text-muted">{t.routedNote}</p>
         {selected.plan.description && <p className="text-sm">{selected.plan.description}</p>}
@@ -132,6 +132,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         <Fallbacks
           legs={selected.stages.map((st) => ({ index: st.index, fromId: st.from.id, from: st.from.name, to: st.to.name, done: st.endNm <= selected.summary.progressNm + 1 }))}
           fallbacks={fallbacks}
+          hidden={hiddenCount}
           isCrew={isCrew}
           t={t}
         />

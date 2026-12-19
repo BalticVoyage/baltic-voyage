@@ -23,7 +23,7 @@ export type StageWindows = {
   stops: StopWindows[];
 };
 
-export type StopInput = { id: string; name: string; lat: number; lon: number; alongNm: number; kept: boolean };
+export type StopInput = { id: string; name: string; lat: number; lon: number; alongNm: number };
 export type StopWindows = StopInput & { toNm: number; fromNm: number; to: DayWindow[]; from: DayWindow[] };
 const STOP_DAYS = 4; // the 3 days we plan, from today
 
