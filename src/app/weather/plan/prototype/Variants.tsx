@@ -1,41 +1,50 @@
 "use client";
-// PROTOTYPE (throwaway): three ways to decide tomorrow, on /weather/plan?variant=A|B|C. Nothing is saved.
+// PROTOTYPE (throwaway): plan the next 3 days, with 2 more as an outlook, on /weather/plan?variant=B. Nothing is saved.
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { VoyageMap, type MapRoute } from "@/components/VoyageMap";
-import type { ProtoChoice, ProtoData, ProtoLine, ProtoRun, Tone } from "./data";
+import { VoyageMap, type MapPin, type MapRoute } from "@/components/VoyageMap";
+import type { ProtoChoice, ProtoData, ProtoNode, ProtoRun, Tone } from "./data";
 
 const TONE_CLS: Record<Tone, string> = { go: "bg-go-pale text-go", caution: "bg-caution-pale text-caution", nogo: "bg-nogo-pale text-nogo", rest: "bg-rest-pale text-ink" };
 const TONE_DOT: Record<Tone, string> = { go: "#1f7a63", caution: "#c98a12", nogo: "#b23a2a", rest: "#7a93b0" };
 
-function useChoice(d: ProtoData) {
-  const start = Math.max(0, d.choices.findIndex((c) => c.recommended));
-  const [ci, setCi] = useState(start);
-  const [runIdx, setRunIdx] = useState<Record<string, number>>({});
-  const [chosen, setChosen] = useState(false);
-  const c = d.choices[ci];
-  const ri = runIdx[c.id] ?? c.runIdx;
-  const run: ProtoRun | undefined = c.runs[ri];
+type Step = { key: string; node: ProtoNode; ci: number; c: ProtoChoice; ri: number; run: ProtoRun | undefined };
+
+/** The chosen path through the 3 days. A day not touched yet follows its recommendation. */
+function usePlan(d: ProtoData) {
+  const [picks, setPicks] = useState<(number | null)[]>([null, null, null]);
+  const [times, setTimes] = useState<Record<string, number>>({});
+  const [touched, setTouched] = useState<number | null>(null);
+  const { steps, later } = useMemo(() => {
+    const steps: Step[] = [];
+    let key = d.root;
+    for (let k = 0; k < d.days.length; k++) {
+      const node = d.nodes[key];
+      if (!node) break;
+      const ci = picks[k] ?? Math.max(0, node.choices.findIndex((c) => c.recommended));
+      const c = node.choices[ci];
+      const ri = times[`${key}/${c.id}`] ?? c.runIdx;
+      steps.push({ key, node, ci, c, ri, run: c.runs[ri] });
+      key = c.next;
+    }
+    return { steps, later: d.later[key] ?? [] };
+  }, [d, picks, times]);
   return {
-    c,
-    ci,
-    run,
-    ri,
-    chosen,
-    pick: (i: number) => {
-      setCi(i);
-      setChosen(true);
+    steps,
+    later,
+    touched,
+    pick: (k: number, ci: number) => {
+      // A new choice changes where the following days start: they go back to their recommendation.
+      setPicks((p) => p.map((x, i) => (i === k ? ci : i > k ? null : x)));
+      setTouched(k);
     },
-    shift: (by: number) => {
-      const n = Math.max(0, Math.min(c.runs.length - 1, ri + by));
-      setRunIdx((m) => ({ ...m, [c.id]: n }));
-      setChosen(true);
+    shift: (k: number, by: number) => {
+      const st = steps[k];
+      const n = Math.max(0, Math.min(st.c.runs.length - 1, st.ri + by));
+      setTimes((m) => ({ ...m, [`${st.key}/${st.c.id}`]: n }));
+      setTouched(k);
     },
   };
-}
-
-function Badge({ tone, children }: { tone: Tone; children: React.ReactNode }) {
-  return <span className={`rounded-full px-2.5 py-1 text-[12px] font-bold whitespace-nowrap ${TONE_CLS[tone]}`}>{children}</span>;
 }
 
 function Chosen({ show, text = "Chosen. If the forecast gets worse, your phone will tell you." }: { show: boolean; text?: string }) {
@@ -51,12 +60,12 @@ function Chosen({ show, text = "Chosen. If the forecast gets worse, your phone w
 }
 
 /** Wind 06–21 with the passage framed in magenta. */
-function Strip({ bands, run, tall = false }: { bands: string[]; run?: ProtoRun; tall?: boolean }) {
+function Strip({ bands, run }: { bands: string[]; run?: ProtoRun }) {
   const left = run ? (Math.max(0, run.depH - 6) / 16) * 100 : 0;
   const width = run ? (Math.min(16, Math.max(0.5, run.arrH - Math.max(6, run.depH))) / 16) * 100 : 0;
   return (
     <div aria-hidden="true">
-      <div className={`relative flex gap-0.5 ${tall ? "h-11" : "h-6"}`}>
+      <div className="relative flex h-11 gap-0.5">
         {bands.map((b, i) => (
           <span key={i} className="flex-1 rounded-[3px]" style={{ background: b }} />
         ))}
@@ -68,50 +77,6 @@ function Strip({ bands, run, tall = false }: { bands: string[]; run?: ProtoRun; 
         <span>18</span>
         <span>21</span>
       </div>
-    </div>
-  );
-}
-
-function Stepper({ c, run, ri, shift }: { c: ProtoChoice; run: ProtoRun; ri: number; shift: (n: number) => void }) {
-  const btn = "flex h-11 min-w-11 items-center justify-center rounded-full border border-rule px-3 text-sm font-bold disabled:opacity-30";
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <button type="button" className={btn} disabled={ri === 0} onClick={() => shift(-1)}>
-        Earlier
-      </button>
-      <p className="text-center leading-tight">
-        <span className="block text-[26px] font-bold tabular-nums">{run.dep}</span>
-        <span className="text-[13px] text-muted">
-          in at {run.arr}
-          {run.arrNextDay ? " next day" : ""}
-        </span>
-      </p>
-      <button type="button" className={btn} disabled={ri >= c.runs.length - 1} onClick={() => shift(1)}>
-        Later
-      </button>
-    </div>
-  );
-}
-
-function NextLines({ lines, serif = false }: { lines: ProtoLine[]; serif?: boolean }) {
-  const [more, setMore] = useState(false);
-  const shown = more ? lines : lines.slice(0, 2);
-  return (
-    <div>
-      <ol className="flex flex-col">
-        {shown.map((l, i) => (
-          <li key={l.date} className="flex items-baseline gap-3 border-t border-hair py-3">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[l.tone] }} aria-hidden="true" />
-            <span className={`w-24 shrink-0 ${serif ? "font-serif text-lg italic" : "text-sm font-bold"}`}>{l.day}</span>
-            <span className={`text-[15px] ${i >= 2 ? "text-muted" : ""}`}>{l.text}</span>
-          </li>
-        ))}
-      </ol>
-      {lines.length > 2 && (
-        <button type="button" onClick={() => setMore((m) => !m)} className="min-h-11 text-sm font-bold">
-          {more ? "Fewer days" : `${lines.length - 2} more days, less certain`}
-        </button>
-      )}
     </div>
   );
 }
@@ -133,243 +98,159 @@ function Links({ c }: { c: ProtoChoice }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────── A: decision card
-export function VariantA({ d }: { d: ProtoData }) {
-  const s = useChoice(d);
-  return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-[22px] pb-28">
-      <p className="text-[13px] text-muted">From {d.from}</p>
-      <h1 className="mt-0.5 text-[40px] leading-none font-semibold">{d.heading}</h1>
-      <p className="mt-1.5 text-[15px] text-muted">{d.dateLabel}</p>
-      {d.changed && <p className="mt-3 rounded-[14px] bg-caution-pale px-3.5 py-3 text-sm text-caution">The newest forecast changed: {d.changed}</p>}
+export function Planner({ d }: { d: ProtoData }) {
+  const p = usePlan(d);
+  const [sel, setSel] = useState(0);
+  const k = Math.min(sel, p.steps.length - 1);
+  const st = p.steps[k];
+  const day = d.days[k];
+  const sailing = p.steps.filter((x) => x.c.id !== "stay");
+  const end = p.steps.at(-1)!.c.dest;
 
-      <div role="radiogroup" aria-label={`What we do ${d.heading.toLowerCase()}`} className="mt-5 flex flex-col gap-2.5">
-        {d.choices.map((c, i) => {
-          const on = i === s.ci;
-          const r = c.runs[on ? s.ri : c.runIdx];
-          return (
-            <div key={c.id} className={`rounded-[18px] transition-colors ${on ? "border-2 border-magenta bg-[#fdf5f9]" : "border border-rule bg-white"}`}>
-              <button type="button" role="radio" aria-checked={on} onClick={() => s.pick(i)} className="block w-full px-4 pt-3.5 pb-3 text-left">
-                {c.recommended && <span className="mb-1 block text-[13px] font-bold text-magenta">Recommended</span>}
-                <span className="flex items-start justify-between gap-3">
-                  <span className="font-serif text-[23px] leading-tight font-medium italic">{c.title}</span>
-                  <Badge tone={c.tone}>{c.badge}</Badge>
-                </span>
-                <span className="mt-1 block text-[15px] text-ink/80">{r ? `Leave ${r.dep}, in at ${r.arr}${r.arrNextDay ? " next day" : ""}. ${c.nm} nm` : "Harbour day"}</span>
-              </button>
-              {on && (
-                <div className="flex flex-col gap-3.5 border-t border-magenta/15 px-4 pt-3.5 pb-4">
-                  {r && c.runs.length > 1 && <Stepper c={c} run={r} ri={s.ri} shift={s.shift} />}
-                  {r && <Strip bands={d.bands} run={r} />}
-                  <p className="text-sm leading-snug text-ink/85">{r ? r.note : c.why}</p>
-                  {!r && c.again && <p className="text-sm text-muted">{c.again}.</p>}
-                  <Links c={c} />
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-3">
-        <Chosen show={s.chosen} />
-      </div>
+  const { routes, pins } = useMemo(() => {
+    const routes: MapRoute[] = [];
+    const pins: MapPin[] = [];
+    p.steps.forEach((x, i) => {
+      if (x.c.coords.length < 2) return;
+      routes.push({ id: `d${i}-${x.c.id}`, color: i === k ? "#a3176b" : "#13294b", active: true, strong: i === k, coords: x.c.coords, harbours: [] });
+      const [lon, lat] = x.c.coords.at(-1)!;
+      pins.push({ lon, lat, label: d.days[i].short, text: `${d.days[i].heading}: ${x.c.dest}`, tone: i === k ? "magenta" : "plum" });
+    });
+    // Always show where we start, also on 3 harbour days.
+    const c0 = p.steps[0].c.coords[0];
+    if (c0) routes.push({ id: "start", color: "#13294b", active: true, coords: [c0, c0], harbours: [{ name: p.steps[0].node.from, lon: c0[0], lat: c0[1] }] });
+    return { routes, pins };
+  }, [p.steps, k, d.days]);
 
-      <section className="mt-8">
-        <h2 className="text-[22px] font-semibold">Then</h2>
-        <p className="mt-0.5 mb-2 text-sm text-muted">Follows from {d.heading.toLowerCase()}&apos;s choice and updates with every forecast.</p>
-        <NextLines lines={s.c.next} />
-      </section>
-      <p className="mt-6 text-xs text-muted">Forecast from {d.asOf}</p>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────── B: chart first
-export function VariantB({ d }: { d: ProtoData }) {
-  const s = useChoice(d);
-  const routes = useMemo<MapRoute[]>(
-    () => [
-      {
-        id: `p-${s.c.id}`,
-        color: "#a3176b",
-        active: true,
-        strong: true,
-        coords: s.c.coords.length > 1 ? s.c.coords : [s.c.coords[0], s.c.coords[0]],
-        harbours: [s.c.coords[0], s.c.coords.at(-1)!].map((c, i) => ({ name: i ? s.c.dest : d.from, lon: c[0], lat: c[1] })),
-      },
-    ],
-    [s.c, d.from],
-  );
+  const lastDay = d.days[p.steps.length - 1];
   return (
     <div className="flex w-full flex-col pb-28">
-      <div className="relative h-[46vh] min-h-[300px] overflow-hidden bg-mist">
-        <VoyageMap compact track={[]} fit="routes" routes={routes} />
+      <div className="relative h-[42vh] min-h-[280px] overflow-hidden bg-mist">
+        <VoyageMap compact track={[]} fit="routes" routes={routes} pins={pins} />
         <div className="pointer-events-none absolute top-5 left-5 [text-shadow:0_0_8px_#fff,0_0_3px_#fff]">
-          <p className="text-[13px] text-muted">{d.dateLabel}</p>
-          <h1 className="font-serif text-[40px] leading-none font-semibold">{d.heading}</h1>
+          <p className="text-[13px] text-muted">From {p.steps[0].node.from}</p>
+          <h1 className="font-serif text-[40px] leading-none font-semibold">Next 3 days</h1>
         </div>
-        <p className="pointer-events-none absolute right-24 bottom-5 left-5 font-serif text-[26px] leading-tight font-medium italic [text-shadow:0_0_8px_#fff,0_0_3px_#fff]">
-          {s.c.id === "stay" ? `Staying in ${d.from}` : `To ${s.c.dest}`}
+        <p className="pointer-events-none absolute right-24 bottom-5 left-5 font-serif text-[24px] leading-tight font-medium italic [text-shadow:0_0_8px_#fff,0_0_3px_#fff]">
+          {sailing.length ? `${end} by ${lastDay.heading === "Tomorrow" ? "tomorrow" : lastDay.heading}` : `Staying in ${end}`}
         </p>
       </div>
 
       <div className="mx-auto w-full max-w-2xl px-5">
-        <div role="radiogroup" aria-label="Choices" className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pt-4 pb-1">
-          {d.choices.map((c, i) => {
-            const on = i === s.ci;
+        {d.changed && <p className="mt-4 rounded-[14px] bg-caution-pale px-3.5 py-3 text-sm text-caution">The newest forecast changed tomorrow: {d.changed}</p>}
+
+        <div role="tablist" aria-label="Days" className="mt-4 grid grid-cols-3 gap-1.5">
+          {p.steps.map((x, i) => {
+            const on = i === k;
             return (
               <button
-                key={c.id}
+                key={d.days[i].date}
                 type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => s.pick(i)}
-                className={`flex shrink-0 snap-start flex-col items-start gap-1 rounded-2xl px-4 py-3 text-left ${on ? "bg-ink text-white" : "border border-rule bg-white"}`}
+                role="tab"
+                aria-selected={on}
+                onClick={() => setSel(i)}
+                className={`flex min-w-0 flex-col items-start rounded-2xl px-3 py-2.5 text-left transition-colors ${on ? "bg-ink text-white" : "bg-mist"}`}
               >
-                <span className="flex items-center gap-2 text-[12px] font-bold">
-                  <span className="h-2 w-2 rounded-full" style={{ background: TONE_DOT[c.tone] }} aria-hidden="true" />
-                  {c.recommended ? "Recommended" : c.badge}
+                <span className="flex items-center gap-1.5 text-[12px] font-bold">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[x.run?.tone ?? x.c.tone] }} aria-hidden="true" />
+                  {d.days[i].short}
                 </span>
-                <span className="font-serif text-xl italic">{c.id === "stay" ? "Stay" : c.dest}</span>
+                <span className="w-full truncate font-serif text-[17px] italic">{x.c.id === "stay" ? "Stay" : x.c.dest}</span>
+                <span className={`text-[12px] tabular-nums ${on ? "text-white/75" : "text-muted"}`}>{x.run ? `Leave ${x.run.dep}` : "Harbour day"}</span>
               </button>
             );
           })}
         </div>
 
-        {s.run ? (
-          <section className="mt-5">
-            <div className="flex items-end justify-between">
-              <p className="text-[44px] leading-none font-bold tabular-nums">{s.run.dep}</p>
-              <p className="pb-1 text-right text-[15px]">
-                <span className="text-muted">in at </span>
-                <strong>{s.run.arr}</strong>
-                <span className="block text-[13px] text-muted">{s.c.nm} nm</span>
-              </p>
-            </div>
-            <div className="mt-3">
-              <Strip bands={d.bands} run={s.run} tall />
-            </div>
-            {s.c.runs.length > 1 && (
-              <div className="mt-2 flex justify-between">
-                <button type="button" disabled={s.ri === 0} onClick={() => s.shift(-1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
-                  Leave earlier
-                </button>
-                <button type="button" disabled={s.ri >= s.c.runs.length - 1} onClick={() => s.shift(1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
-                  Leave later
-                </button>
-              </div>
-            )}
-            <p className={`mt-2 rounded-[14px] px-3.5 py-3 text-sm ${TONE_CLS[s.run.tone]}`}>{s.run.note}</p>
-          </section>
-        ) : (
-          <section className="mt-5 rounded-[18px] bg-rest-pale px-4 py-4">
-            <p className="font-serif text-2xl italic">Harbour day</p>
-            <p className="mt-1 text-sm">{s.c.why}</p>
-            <p className="mt-1 text-sm text-muted">{s.c.again}.</p>
-          </section>
-        )}
-        <div className="mt-2">
-          <Links c={s.c} />
-          <Chosen show={s.chosen} />
-        </div>
+        <section role="tabpanel" aria-label={day.heading} className="mt-6">
+          <p className="text-[13px] text-muted">{day.dateLabel}</p>
+          <h2 className="font-serif text-[28px] leading-tight font-medium italic">{st.c.id === "stay" ? `Stay in ${st.node.from}` : `${st.node.from} to ${st.c.dest}`}</h2>
 
-        <section className="mt-7">
-          <h2 className="text-[22px] font-semibold">The days after</h2>
-          <ol className="relative mt-3 flex flex-col gap-4 pl-6">
-            <span className="absolute top-2 bottom-2 left-[5px] w-0.5 bg-rule" aria-hidden="true" />
-            {s.c.next.slice(0, 4).map((l, i) => (
-              <li key={l.date} className={`relative ${i >= 2 ? "opacity-60" : ""}`}>
+          <div role="radiogroup" aria-label={`What we do on ${day.heading}`} className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pt-3 pb-1">
+            {st.node.choices.map((c, i) => {
+              const on = i === st.ci;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => p.pick(k, i)}
+                  className={`flex shrink-0 snap-start flex-col items-start gap-1 rounded-2xl px-4 py-3 text-left ${on ? "border-2 border-magenta bg-[#fdf5f9]" : "border border-rule bg-white"}`}
+                >
+                  <span className="flex items-center gap-2 text-[12px] font-bold">
+                    <span className="h-2 w-2 rounded-full" style={{ background: TONE_DOT[c.tone] }} aria-hidden="true" />
+                    {c.recommended ? "Recommended" : c.badge}
+                  </span>
+                  <span className="font-serif text-xl italic">{c.id === "stay" ? "Stay" : c.dest}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {st.run ? (
+            <div className="mt-5">
+              <div className="flex items-end justify-between">
+                <p className="text-[44px] leading-none font-bold tabular-nums">{st.run.dep}</p>
+                <p className="pb-1 text-right text-[15px]">
+                  <span className="text-muted">in at </span>
+                  <strong>{st.run.arr}</strong>
+                  {st.run.arrNextDay && <span className="text-muted"> next day</span>}
+                  <span className="block text-[13px] text-muted">
+                    {st.c.nm} nm, {st.run.wind}
+                  </span>
+                </p>
+              </div>
+              <div className="mt-3">
+                <Strip bands={st.node.bands} run={st.run} />
+              </div>
+              {st.c.runs.length > 1 && (
+                <div className="mt-2 flex justify-between">
+                  <button type="button" disabled={st.ri === 0} onClick={() => p.shift(k, -1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
+                    Leave earlier
+                  </button>
+                  <button type="button" disabled={st.ri >= st.c.runs.length - 1} onClick={() => p.shift(k, 1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
+                    Leave later
+                  </button>
+                </div>
+              )}
+              <p className={`mt-2 rounded-[14px] px-3.5 py-3 text-sm ${TONE_CLS[st.run.tone]}`}>{st.run.note}</p>
+            </div>
+          ) : (
+            <div className="mt-5 rounded-[18px] bg-rest-pale px-4 py-4">
+              <p className="font-serif text-2xl italic">{st.c.badge}</p>
+              <p className="mt-1 text-sm">{st.c.why}</p>
+              {st.c.again && <p className="mt-1 text-sm text-muted">{st.c.again}.</p>}
+            </div>
+          )}
+          <div className="mt-2">
+            <Links c={st.c} />
+            <Chosen show={p.touched === k} text={k < p.steps.length - 1 ? `Chosen. The days after now start from ${st.c.dest}.` : undefined} />
+          </div>
+          {k < p.steps.length - 1 && (
+            <button type="button" onClick={() => setSel(k + 1)} className="mt-3 min-h-11 w-full rounded-full border border-rule text-sm font-bold">
+              Next: {d.days[k + 1].heading}
+            </button>
+          )}
+        </section>
+
+        <section className="mt-9">
+          <h2 className="text-[22px] font-semibold">Then, less certain</h2>
+          <p className="mt-0.5 text-sm text-muted">Follows from where {lastDay.heading === "Tomorrow" ? "tomorrow" : lastDay.heading} ends. You decide these days when they are closer.</p>
+          <ol className="relative mt-4 flex flex-col gap-4 pl-6 opacity-70">
+            <span className="absolute top-2 bottom-2 left-[5px] w-0.5 border-l-2 border-dashed border-rule" aria-hidden="true" />
+            {p.later.map((l) => (
+              <li key={l.date} className="relative">
                 <span className="absolute top-1.5 -left-6 h-3 w-3 rounded-full border-2 border-white" style={{ background: TONE_DOT[l.tone] }} aria-hidden="true" />
                 <p className="text-[13px] text-muted">{l.day}</p>
                 <p className="text-[15px]">{l.text}</p>
               </li>
             ))}
+            {!p.later.length && <li className="text-sm text-muted">No forecast that far yet.</li>}
           </ol>
         </section>
         <p className="mt-6 text-xs text-muted">Forecast from {d.asOf}</p>
       </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────── C: the sentence
-export function VariantC({ d }: { d: ProtoData }) {
-  const s = useChoice(d);
-  const [open, setOpen] = useState<"where" | "when" | null>(null);
-  const token = "cursor-pointer rounded-sm underline decoration-magenta decoration-dotted decoration-2 underline-offset-[6px] focus-visible:outline-2";
-  const stay = s.c.id === "stay";
-  return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-[22px] pb-28">
-      <p className="text-[13px] text-muted">
-        {d.dateLabel}, from {d.from}
-      </p>
-      {d.changed && <p className="mt-3 rounded-[14px] bg-caution-pale px-3.5 py-3 text-sm text-caution">The newest forecast changed: {d.changed}</p>}
-
-      <p className="mt-6 font-serif text-[34px] leading-[1.25] font-medium">
-        {d.heading} we{" "}
-        <button type="button" className={`${token} italic`} aria-expanded={open === "where"} onClick={() => setOpen(open === "where" ? null : "where")}>
-          {stay ? `stay in ${d.from}` : s.c.id === "two" ? `sail straight on to ${s.c.dest}` : `sail to ${s.c.dest}`}
-        </button>
-        {s.run ? (
-          <>
-            , leaving at{" "}
-            <button type="button" className={`${token} tabular-nums`} aria-expanded={open === "when"} onClick={() => setOpen(open === "when" ? null : "when")}>
-              {s.run.dep}
-            </button>
-            , in by {s.run.arr}
-            {s.run.arrNextDay ? " the next morning" : ""}.
-          </>
-        ) : (
-          "."
-        )}
-      </p>
-
-      {open === "where" && (
-        <div role="radiogroup" aria-label="Where" className="mt-4 flex flex-col overflow-hidden rounded-[18px] border border-rule">
-          {d.choices.map((c, i) => (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={i === s.ci}
-              onClick={() => {
-                s.pick(i);
-                setOpen(null);
-              }}
-              className={`flex items-center justify-between gap-3 border-b border-hair px-4 py-3.5 text-left last:border-0 ${i === s.ci ? "bg-[#fdf5f9]" : "bg-white"}`}
-            >
-              <span>
-                <span className="block font-serif text-xl italic">{c.title}</span>
-                <span className="text-[13px] text-muted">{c.recommended ? "Recommended" : c.nm ? `${c.nm} nm` : "Harbour day"}</span>
-              </span>
-              <Badge tone={c.tone}>{c.badge}</Badge>
-            </button>
-          ))}
-        </div>
-      )}
-      {open === "when" && s.run && (
-        <div className="mt-4 rounded-[18px] border border-rule px-4 py-3.5">
-          <Stepper c={s.c} run={s.run} ri={s.ri} shift={s.shift} />
-          <div className="mt-3">
-            <Strip bands={d.bands} run={s.run} />
-          </div>
-        </div>
-      )}
-
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <Badge tone={s.run?.tone ?? "rest"}>{s.c.badge}</Badge>
-        {s.c.recommended && <span className="text-[13px] font-bold text-magenta">Recommended</span>}
-      </div>
-      <p className="mt-2 text-[17px] leading-snug">{s.run ? s.run.note : s.c.why}</p>
-      {stay && <p className="mt-1 text-[17px] text-muted">{s.c.again}.</p>}
-      <Links c={s.c} />
-      <Chosen show={s.chosen} />
-
-      <section className="mt-8">
-        <p className="font-serif text-[22px] italic">And then</p>
-        <NextLines lines={s.c.next} serif />
-      </section>
-      <p className="mt-6 text-xs text-muted">Forecast from {d.asOf}</p>
     </div>
   );
 }

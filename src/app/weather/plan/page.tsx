@@ -9,10 +9,9 @@ import { compass, type Run } from "@/lib/weather";
 import { nowS } from "@/lib/today";
 import { AsOf, CONF, Pill, VERDICT, clock, dayLabel, reasonText } from "../ui";
 import { savePlan } from "../actions";
-// PROTOTYPE (throwaway): the redesigned "Tomorrow" planning, behind ?variant=A|B|C for the crew.
+// PROTOTYPE (throwaway): the redesigned planning (3 days to decide, 2 as an outlook), behind ?variant for the crew.
 import { buildProto } from "./prototype/data";
-import { VariantA, VariantB, VariantC } from "./prototype/Variants";
-import { Switcher } from "./prototype/Switcher";
+import { Planner } from "./prototype/Variants";
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof loadWeather>>>;
 const STAY_KEY = { weather: "stayWeather", rest: "stayRest", planned: "stayPlanned", night: "stayNight", end: "stayEnd", unknown: "stayUnknown", chosen: "stayChosen" } as const;
@@ -51,12 +50,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   }
 
   if (sp.variant && ctx.isCrew) {
-    const v = ["A", "B", "C"].includes(sp.variant) ? sp.variant : "A";
     const d = buildProto(ctx, t, locale, nowS());
     return (
       <main className="with-tabs flex min-h-dvh flex-col">
-        {!d ? <p className="m-5 rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p> : v === "A" ? <VariantA d={d} /> : v === "B" ? <VariantB d={d} /> : <VariantC d={d} />}
-        <Switcher current={v} />
+        {!d ? <p className="m-5 rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p> : <Planner d={d} />}
       </main>
     );
   }
