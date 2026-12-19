@@ -2,7 +2,7 @@
 // Plan the next 3 days (2 more as an outlook). Every choice is saved at once; the family sees it read-only.
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { COMFORT_DOT, SailPlan, comfortText } from "@/components/SailPlan";
+import { COMFORT_DOT, WindRose, comfortText } from "@/components/SailPlan";
 import { VoyageMap, type MapPin, type MapBackup, type MapRoute } from "@/components/VoyageMap";
 import type { DayChoice, DayNode, DayRun, PathPick, ThreeDays, Tone } from "@/lib/threeDays";
 import type { Messages } from "@/lib/i18n";
@@ -349,7 +349,7 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
               <div className="mt-3">
                 <Facts run={st.run} nm={st.c.nm} L={L} />
               </div>
-              <SailPlan plan={st.run.plan} L={L} />
+              <WindRose plan={st.run.plan} motorMin={st.run.motorMin} totalMin={st.run.mins} dur={st.run.dur} L={L} />
               {st.c.id === "two" && <p className="mt-2 text-sm text-muted">{st.c.why}</p>}
               <div className="mt-4">
                 <h3 className="text-[15px] font-bold">{L.tdFallbacks}</h3>

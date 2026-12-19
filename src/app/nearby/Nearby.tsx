@@ -7,7 +7,7 @@ import { compass, weatherAt, type Verdict } from "@/lib/weather";
 import { haversineNm } from "@/lib/track";
 import { clockAt, tzFor } from "@/lib/tz";
 import { reasonText } from "@/app/weather/ui";
-import { COMFORT_DOT, SailPlan, comfortText } from "@/components/SailPlan";
+import { COMFORT_DOT, WindRose, comfortText } from "@/components/SailPlan";
 
 export type NearbyLabels = Pick<Messages, Extract<keyof Messages, `nb${string}` | `td${string}` | `r${Capitalize<string>}`>>;
 
@@ -221,7 +221,7 @@ function Row({ o, n, isNext, open, toggle, tz, L, locale }: { o: Option; n: numb
   ].filter((x): x is string => !!x);
   const c = r?.comfort ? comfortText(r.comfort, L) : null;
   const why = r && (r.nogo.length || r.caution.length) ? [...r.nogo, ...r.caution].slice(0, 2).map((x) => reasonText(x, L as unknown as Messages)).join(", ") : null;
-  const plan = (r?.sailPlan ?? []).map((g) => ({ ...g, start: clockAt(g.start, tz), end: clockAt(g.end, tz) }));
+  const plan = (r?.sailPlan ?? []).map((g) => ({ ...g, start: clockAt(g.start, tz), end: clockAt(g.end, tz), min: Math.round((g.end - g.start) / 60) }));
   return (
     <li id={`h-${o.h.id}`} className="scroll-mt-4 border-t border-hair">
       <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-start gap-3 py-3.5 text-left">
@@ -253,7 +253,7 @@ function Row({ o, n, isNext, open, toggle, tz, L, locale }: { o: Option; n: numb
       </button>
       {open && (
         <div className="pb-4 pl-10">
-          {plan.length > 0 && <SailPlan plan={plan} L={L} note={L.nbDirect} />}
+          {r && plan.length > 0 && <WindRose plan={plan} motorMin={Math.round((r.motorHours * 60) / 10) * 10} totalMin={Math.round(r.hours * 60)} dur={dur(r.hours)} L={L} />}
           <p className="mt-3 text-sm text-muted">
             {o.h.kind === "backup" ? `${L.nbBackup}. ` : ""}
             {o.h.depthM != null ? L.nbDepth.replace("{d}", (Math.round(o.h.depthM * 10) / 10).toLocaleString()) : o.h.kind === "backup" ? L.nbNoDepth : ""}

@@ -30,6 +30,8 @@ export type DayRun = {
   assess: string;
   why: string;
   dur: string;
+  /** Minutes under way. */
+  mins: number;
   windDir: string;
   windKn: string;
   gust: number;
@@ -39,7 +41,8 @@ export type DayRun = {
   legs: Leg[];
   comfort: Comfort | null;
   /** How the passage is sailed, stretch by stretch, with local clock times. */
-  plan: (Omit<SailSeg, "start" | "end"> & { start: string; end: string })[];
+  /** Stretches sailed the same way, with local clock times and minutes. */
+  plan: (Omit<SailSeg, "start" | "end"> & { start: string; end: string; min: number })[];
 };
 /** "one": the next stage; "two": two stages; `hop:<id>`: part-way to a fallback harbour; "stay". */
 export type ChoiceId = "one" | "two" | "stay" | `hop:${string}`;
@@ -122,6 +125,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
       tone: TONE[r.verdict],
       assess: BADGE[TONE[r.verdict]],
       why: reasons.length ? reasons.join(". ") : t.tdWithin,
+      mins: Math.round(r.hours * 60),
       dur: `${Math.floor(r.hours)} h ${String(Math.round((r.hours % 1) * 60) % 60).padStart(2, "0")}`.replace(" h 00", " h"),
       windDir: compass(r.avgDir, locale),
       windKn: `${r.avgWind.toFixed(0)}–${r.maxWind.toFixed(0)}`,
@@ -131,7 +135,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
       arrH: localH(r.arrival, sw.toOffset) + (nextDay ? 24 : 0),
       legs,
       comfort: r.comfort ?? null,
-      plan: segs.map((g) => ({ ...g, start: clock(g.start, sw.fromOffset), end: clock(g.end, sw.fromOffset) })),
+      plan: segs.map((g) => ({ ...g, start: clock(g.start, sw.fromOffset), end: clock(g.end, sw.fromOffset), min: Math.round((g.end - g.start) / 60) })),
     };
   };
   /** Two stages in one day: the sail plans one after the other, and the rougher comfort of the two. */
