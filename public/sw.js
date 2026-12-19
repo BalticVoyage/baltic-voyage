@@ -34,6 +34,18 @@ async function refreshOffline() {
   const cache = await caches.open(OFFLINE);
   await Promise.all(assets.map((a) => cache.match(a).then((hit) => hit || cache.add(a).catch(() => {}))));
   await cache.put(OFFLINE_PAGE, res);
+  // The water map for the ways by water: the index and every tile along the route (small, about 1 MB).
+  const ixRes = await fetch("/water/index.json", { cache: "no-store" }).catch(() => null);
+  if (ixRes && ixRes.ok) {
+    const text = await ixRes.text();
+    const old = await cache.match("/water/index.json").then((x) => (x ? x.text() : null));
+    await cache.put("/water/index.json", new Response(text, { headers: { "Content-Type": "application/json" } }));
+    // A new water map (regenerated tiles): fetch every tile again; otherwise only the missing ones.
+    for (const k of JSON.parse(text).tiles) {
+      const url = `/water/${k}.bin`;
+      if (old !== text || !(await cache.match(url))) await cache.add(url).catch(() => {});
+    }
+  }
   const keep = new Set(assets.map((a) => new URL(a, self.location.origin).href));
   for (const req of await cache.keys()) {
     const u = new URL(req.url);
@@ -65,7 +77,22 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
-  if (url.pathname.startsWith("/_next/static/")) {
+  if (url.pathname.startsWith("/water/")) {
+    // The water map: fresh when online (and kept), the saved copy when not.
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(OFFLINE).then((c) => c.put(url.pathname, copy));
+          }
+          return res;
+        })
+        .catch(async () => (await caches.match(url.pathname)) || Response.error()),
+    );
+    return;
+  }
+    if (url.pathname.startsWith("/_next/static/")) {
     // Versioned files never change: the network when online, the saved copy when not.
     event.respondWith(fetch(req).catch(async () => (await caches.match(req)) || Response.error()));
   }

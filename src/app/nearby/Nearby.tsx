@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Locale, Messages } from "@/lib/i18n";
-import { REACH_NM, reachOptions, type NearbyData, type Option } from "@/lib/nearby";
+import { REACH_NM, WAY_MAX_NM, reachOptions, type NearbyData, type Option } from "@/lib/nearby";
+import { WaterMap, tilesAround, waysFrom, type WaterIndex, type WayResult } from "@/lib/water";
 import { compass, weatherAt, type Verdict } from "@/lib/weather";
 import { haversineNm } from "@/lib/track";
 import { clockAt, tzFor } from "@/lib/tz";
@@ -14,6 +15,31 @@ const STORE = "nearby-v1";
 const SHOWN = 8;
 const DOT: Record<Verdict, string> = { go: "#1f7a63", caution: "#a86d0a", nogo: "#b23a2a", unknown: "#4a5d78" };
 const WORD: Record<Verdict, keyof NearbyLabels> = { go: "tdGood", caution: "tdPossible", nogo: "tdOver", unknown: "tdHarbourDay" };
+
+/** Water tiles already loaded (they are small and never change between deploys). */
+const tileStore = new Map<string, Uint8Array>();
+let waterIndex: Promise<WaterIndex | null> | null = null;
+
+async function waterAround(p: { lat: number; lon: number }): Promise<WaterMap | null> {
+  waterIndex ??= fetch("/water/index.json")
+    .then((r) => (r.ok ? (r.json() as Promise<WaterIndex>) : null))
+    .catch(() => null);
+  const ix = await waterIndex;
+  if (!ix) {
+    waterIndex = null; // try again next time
+    return null;
+  }
+  const keys = tilesAround(p, WAY_MAX_NM * 0.8, ix).filter((k) => !tileStore.has(k));
+  await Promise.all(
+    keys.map((k) =>
+      fetch(`/water/${k}.bin`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => b && tileStore.set(k, new Uint8Array(b)))
+        .catch(() => {}),
+    ),
+  );
+  return new WaterMap(ix, tileStore);
+}
 
 type Pos = { lat: number; lon: number; t: number; from: "boat" | "phone" | "start" };
 
@@ -103,7 +129,25 @@ export function Nearby({ data: fresh, L, locale = "en" }: { data: NearbyData | n
 
   const start = data?.harbours.find((h) => h.kind === "route");
   const pos: Pos | null = usePhone && phone ? phone : data?.boat ? { ...data.boat, from: "boat" } : start ? { lat: start.lat, lon: start.lon, t: data!.builtAt, from: "start" } : null;
-  const options = useMemo(() => (data && pos && now ? reachOptions(data, pos, now) : []), [data, pos?.lat, pos?.lon, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The ways by water from here: worked out again when we have moved a few hundred metres.
+  const [ways, setWays] = useState<{ at: { lat: number; lon: number }; map: Map<string, WayResult> } | null>(null);
+  const wayKey = pos && data ? `${pos.lat.toFixed(3)},${pos.lon.toFixed(3)},${data.harbours.length}` : "";
+  useEffect(() => {
+    if (!pos || !data) return;
+    let stop = false;
+    const at = { lat: pos.lat, lon: pos.lon };
+    waterAround(at).then((map) => {
+      if (stop || !map) return;
+      const near = data.harbours.filter((h) => haversineNm(at.lat, at.lon, h.lat, h.lon) <= REACH_NM);
+      setWays({ at, map: waysFrom(map, at, near, WAY_MAX_NM) });
+    });
+    return () => {
+      stop = true;
+    };
+  }, [wayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const waysHere = ways && pos && haversineNm(ways.at.lat, ways.at.lon, pos.lat, pos.lon) < 0.3 ? ways.map : undefined;
+  const options = useMemo(() => (data && pos && now ? reachOptions(data, pos, now, waysHere) : []), [data, pos?.lat, pos?.lon, now, waysHere]); // eslint-disable-line react-hooks/exhaustive-deps
+  const outside = options.length > 0 && options.every((o) => o.water === "nodata");
   const tz = pos ? tzFor(pos.lat, pos.lon) : "Europe/Copenhagen";
   const wind = data?.forecast && now ? weatherAt(data.forecast, data.forecast.points[0], now) : null;
   const anyRun = options.some((o) => o.run);
@@ -136,6 +180,8 @@ export function Nearby({ data: fresh, L, locale = "en" }: { data: NearbyData | n
 
             <Plot options={shown} wind={wind} next={data.next} pos={pos} open={open} setOpen={setOpen} L={L} locale={locale} />
 
+            {!waysHere && options.length > 0 && <p className="mt-3 text-sm text-muted">{L.nbWaysLoading}</p>}
+            {outside && <p className="mt-3 rounded-2xl bg-rest-pale p-4 text-[15px]">{L.nbOutside}</p>}
             {!anyRun && options.length > 0 && <p className="mt-3 rounded-2xl bg-rest-pale p-4 text-[15px]">{L.nbNoForecast}</p>}
             {options.length === 0 && <p className="mt-3 rounded-2xl bg-rest-pale p-4 text-[15px]">{L.nbNone}</p>}
 
@@ -164,12 +210,13 @@ function Row({ o, n, isNext, open, toggle, tz, L, locale }: { o: Option; n: numb
   const v: Verdict = r?.verdict ?? "unknown";
   const dir = compass(o.brg, locale as "en");
   const line = r
-    ? L.nbLine.replace("{verdict}", String(L[WORD[v]])).replace("{nm}", nm1(o.nm)).replace("{dir}", dir).replace("{time}", clockAt(r.arrival, tz))
-    : L.nbLineNoRun.replace("{nm}", nm1(o.nm)).replace("{dir}", dir);
+    ? L.nbLine.replace("{verdict}", String(L[WORD[v]])).replace("{nm}", nm1(o.sailNm)).replace("{dir}", dir).replace("{time}", clockAt(r.arrival, tz))
+    : L.nbLineNoRun.replace("{nm}", nm1(o.sailNm)).replace("{dir}", dir);
   const tags = [
     isNext ? L.nbNext : o.onRoute ? L.nbOnRoute : null,
     o.back ? L.nbBack : null,
     r?.pointOfSail === "downwind" ? L.nbDownwind : r?.pointOfSail === "upwind" ? L.nbUpwind : null,
+    o.water === "blocked" ? L.nbNoWay : o.way && o.sailNm > o.nm * 1.2 && o.sailNm - o.nm > 1.5 ? L.nbAround.replace("{n}", nm1(o.nm)) : null,
     o.h.kind === "backup" && o.h.depthM == null ? L.nbNoDepth : null,
   ].filter((x): x is string => !!x);
   const c = r?.comfort ? comfortText(r.comfort, L) : null;
@@ -219,6 +266,13 @@ function Row({ o, n, isNext, open, toggle, tz, L, locale }: { o: Option; n: numb
     </li>
   );
 }
+
+const bearingTo = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const R = Math.PI / 180;
+  const y = Math.sin((b.lon - a.lon) * R) * Math.cos(b.lat * R);
+  const x = Math.cos(a.lat * R) * Math.sin(b.lat * R) - Math.sin(a.lat * R) * Math.cos(b.lat * R) * Math.cos((b.lon - a.lon) * R);
+  return (Math.atan2(y, x) / R + 360) % 360;
+};
 
 /** Nudge dots apart that would sit on top of each other (the plot is a sketch, not a chart). */
 function spread(pts: (readonly [number, number])[], gap = 21): [number, number][] {
@@ -300,6 +354,17 @@ function Plot({ options, wind, next, pos, open, setOpen, L, locale }: { options:
             </g>
           )}
 
+          {(() => {
+            const o = options.find((x) => x.h.id === open);
+            if (!o?.way) return null;
+            const d = o.way.pts
+              .map((p, i) => {
+                const [x, y] = at(i === 0 ? 0 : bearingTo(pos, p), i === 0 ? 0 : haversineNm(pos.lat, pos.lon, p.lat, p.lon));
+                return `${i ? "L" : "M"}${x} ${y}`;
+              })
+              .join(" ");
+            return <path d={d} fill="none" stroke={DOT[o.run?.verdict ?? "unknown"]} strokeWidth="2" strokeLinejoin="round" opacity="0.85" />;
+          })()}
           {spread(options.map((o) => at(o.brg, o.nm))).map(([x, y], i) => {
             const o = options[i];
             const v = o.run?.verdict ?? "unknown";
