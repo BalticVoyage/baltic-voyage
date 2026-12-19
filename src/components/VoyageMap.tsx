@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
-import { loadChartStyle, SEAMARKS_MINZOOM, SEAMARKS_TILES } from "@/lib/chartStyle";
+import { Protocol } from "pmtiles";
+import { DEPTH, loadChartStyle, SEAMARKS_MINZOOM, SEAMARKS_TILES } from "@/lib/chartStyle";
 
 export type TrackPoint = { t: string; lat: number; lon: number; kn: number | null };
 export type MapRoute = {
@@ -23,6 +24,13 @@ const HOME: [number, number] = [12.42, 55.63]; // Brøndby Havn
 
 // Worker file copied to public/ at build time (scripts/copy-maplibre-worker.mjs).
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+// Depth tiles come from one file read in small ranges (public/depth.pmtiles).
+let pmtilesReady = false;
+function registerPmtiles() {
+  if (pmtilesReady) return;
+  maplibregl.addProtocol("pmtiles", new Protocol().tile);
+  pmtilesReady = true;
+}
 
 /** Labelled markers on the map, e.g. where the boat is expected to be for a fixed date. */
 export type MapPin = { lat: number; lon: number; label: string; text: string; tone?: "plum" | "magenta" };
@@ -186,7 +194,9 @@ export function VoyageMap({
     }
     let map: maplibregl.Map | null = null;
     let cancelled = false;
-    loadChartStyle().then((style) => {
+    registerPmtiles();
+    const depth = { url: `pmtiles://${location.origin}${DEPTH.url}`, locale: document.documentElement.lang || "en" };
+    loadChartStyle(depth).then((style) => {
       if (cancelled) return;
       map = draw(box, style);
     });
@@ -200,7 +210,30 @@ export function VoyageMap({
   return (
     <div className="absolute inset-0">
       <div ref={container} className="h-full w-full" />
+      {!compact && <DepthKey />}
     </div>
   );
 }
 
+/** Depth key: the band colours with their depths in metres (no words, so it needs no translation). */
+function DepthKey() {
+  const steps = [DEPTH.shallow, ...DEPTH.bands.filter((_, i) => i % 2 === 1)] as string[];
+  const marks = DEPTH.bands.filter((_, i) => i % 2 === 0) as number[];
+  return (
+    <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-white/85 px-1.5 py-1 text-[10px] leading-none text-muted shadow-sm" aria-hidden>
+      <div className="flex">
+        {steps.map((c) => (
+          <span key={c} className="block h-2 w-5 border-y border-hair first:border-l last:border-r" style={{ background: c }} />
+        ))}
+      </div>
+      <div className="relative mt-0.5 h-2.5 w-[100px]">
+        {marks.map((m, i) => (
+          <span key={m} className="absolute -translate-x-1/2" style={{ left: (i + 1) * 20 }}>
+            {m}
+          </span>
+        ))}
+        <span className="absolute right-0 translate-x-[calc(100%+2px)]">m</span>
+      </div>
+    </div>
+  );
+}
