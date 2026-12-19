@@ -3,7 +3,7 @@ import { createClient, currentUserId } from "@/lib/supabase/server";
 import { getMessages, type Messages } from "@/lib/i18n";
 import { loadWeather } from "@/lib/weatherData";
 import { compass } from "@/lib/weather";
-import { WeatherTabs, clock, dayLabel } from "../ui";
+import { clock, dayLabel } from "../ui";
 
 type Place = { kind: string; group: "indoor" | "outdoor" | "shop" | "harbour"; name: string; m: number; lat: number; lon: number };
 const KIND: Record<string, keyof Messages> = {
@@ -56,7 +56,9 @@ export default async function HarbourPage({ searchParams }: { searchParams: Prom
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
       <div className="mx-auto w-full max-w-3xl space-y-3 p-3 pb-16">
-        <WeatherTabs t={t} active="day" day={`/weather/harbour?stage=${idx + 1}&date=${date}`} />
+        <Link href={`/weather/plan?day=${date}`} className="inline-flex min-h-11 items-center text-sm font-bold">
+          {t.backToPlan}
+        </Link>
         {!harbour ? (
           <p className="rounded-xl bg-red-50 p-4 text-red-800">{t.weatherError}</p>
         ) : (

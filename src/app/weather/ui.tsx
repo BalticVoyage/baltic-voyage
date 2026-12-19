@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Locale, Messages } from "@/lib/i18n";
 import { compass, type Reason, type Run, type Verdict } from "@/lib/weather";
 import type { Confidence } from "@/lib/planner";
@@ -68,33 +67,6 @@ export function windText(r: Run, t: Messages, locale: Locale) {
   return `${compass(r.avgDir, locale)} ${r.avgWind.toFixed(0)} (${r.maxGust.toFixed(0)}) kn · ${t[r.pointOfSail]}${r.maxWave != null ? ` · ${r.maxWave.toFixed(1)} m` : ""}`;
 }
 
-export function WeatherTabs({ t, active, day }: { t: Messages; active: "plan" | "our" | "day"; day?: string }) {
-  const tabs = [
-    { id: "plan", href: "/weather/plan", label: t.wTabPlan },
-    { id: "our", href: "/weather", label: t.wTabOurPlan },
-    { id: "day", href: day ?? null, label: t.wTabDay },
-  ] as const;
-  return (
-    <nav className="flex self-start rounded-full border border-rule p-[3px] text-sm" aria-label={t.weatherTitle}>
-      {tabs.map((x) =>
-        x.href ? (
-          <Link
-            key={x.id}
-            href={x.href}
-            aria-current={active === x.id ? "page" : undefined}
-            className={`flex min-h-9 items-center rounded-full px-4 ${active === x.id ? "bg-ink font-bold text-white" : "text-ink"}`}
-          >
-            {x.label}
-          </Link>
-        ) : (
-          <span key={x.id} className="flex min-h-9 items-center px-4 text-muted/60">
-            {x.label}
-          </span>
-        ),
-      )}
-    </nav>
-  );
-}
 
 /** "Forecast from …"; amber when the saved forecast is older than 4 h (Open-Meteo refused meanwhile). */
 export function AsOf({ at, stale, t, locale }: { at: number | null; stale?: boolean; t: Messages; locale: Locale }) {

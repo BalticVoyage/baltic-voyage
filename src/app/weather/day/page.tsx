@@ -11,10 +11,9 @@ import type { FullSettings, Plan } from "@/lib/planData";
 import type { Locale, Messages } from "@/lib/i18n";
 import { WindMap } from "@/components/WindMap";
 import { AsOf, CONF, Pill, VERDICT, clock, dayLabel, reasonText, windMapLabels } from "../ui";
-import { moveStage } from "../actions";
 
 
-export default async function DayPage({ searchParams }: { searchParams: Promise<{ stage?: string; date?: string }> }) {
+export default async function DayPage({ searchParams }: { searchParams: Promise<{ stage?: string; date?: string; dep?: string }> }) {
   const sp = await searchParams;
   const { locale, t } = await getMessages();
   const supabase = await createClient();
@@ -36,7 +35,7 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
       <main className="with-tabs flex min-h-dvh flex-col">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pt-3.5">
           <Link href="/weather/plan" className="inline-flex min-h-11 items-center self-start text-sm font-bold">
-            {t.nextDaysTitle.replace("{n}", String(ctx?.dates.length || 5))}
+            {t.tdTitle}
           </Link>
           <p className="rounded-2xl bg-caution-pale p-4 text-caution">{stage && ctx && !ctx.ahead.some((s) => s.index === idx) ? t.mapOutOfReach : t.weatherError}</p>
         </div>
@@ -48,7 +47,8 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
   const inPlan = saved?.day === date;
   const savedDep = inPlan && saved?.departure ? Date.parse(saved.departure) / 1000 : null;
   // Planned day: our departure as forecast now; otherwise the best departure of the day.
-  const b = (savedDep != null ? dw.runs.find((r) => r.departure === savedDep) : undefined) ?? dw.best;
+  const pickedDep = Number(sp.dep) || null;
+  const b = (pickedDep != null ? dw.runs.find((r) => r.departure === pickedDep) : undefined) ?? (savedDep != null ? dw.runs.find((r) => r.departure === savedDep) : undefined) ?? dw.best;
   const v = b?.verdict ?? "unknown";
   const conf = confidenceOf(b?.maxSpread);
   const dayStart = Date.parse(`${date}T00:00:00Z`) / 1000 - w.fromOffset;
@@ -90,7 +90,7 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
     <main className="with-tabs flex min-h-dvh flex-col">
       <div className="mx-auto flex w-full max-w-2xl flex-col px-5 pt-3.5 pb-6">
         <Link href="/weather/plan" className="inline-flex min-h-11 items-center self-start text-sm font-bold">
-          {t.nextDaysTitle.replace("{n}", String(ctx.dates.length || 5))}
+          {t.tdTitle}
         </Link>
         <p className="text-[13px] text-muted">{dayLabel(date, locale, { weekday: "long", day: "numeric", month: "long" })}</p>
         <h1 className="mt-0.5 text-[32px] leading-[1.1] font-medium italic">{t.stageLine.replace("{from}", stage.from.name).replace("{to}", stage.to.name)}</h1>
@@ -125,7 +125,7 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
               const cells: number[] = [];
               for (let u = Math.floor(r.departure / 3600) * 3600; u < r.arrival; u += 3600) cells.push(u);
               return (
-                <Link key={r.departure} href={`/weather/map?stage=${idx + 1}&dep=${r.departure}`} className="contents" aria-label={`${clock(r.departure, w.fromOffset)}, ${t[VERDICT[r.verdict].key]}`}>
+                <Link key={r.departure} href={`/weather/day?stage=${idx + 1}&date=${date}&dep=${r.departure}`} className="contents" aria-label={`${clock(r.departure, w.fromOffset)}, ${t[VERDICT[r.verdict].key]}`}>
                   <span className="text-sm font-bold" style={{ color: VERDICT[r.verdict].ink }}>
                     {clock(r.departure, w.fromOffset)}
                   </span>
@@ -215,20 +215,13 @@ export default async function DayPage({ searchParams }: { searchParams: Promise<
 
         {/* Decide */}
         <div className="mt-7 flex flex-col gap-2">
-          {ctx.isCrew && !inPlan && sailable && (
-            <form action={moveStage}>
-              <input type="hidden" name="stage" value={idx} />
-              <input type="hidden" name="date" value={date} />
-              <button className="min-h-[52px] w-full rounded-[14px] bg-magenta px-4 font-bold text-white">{t.sailThisDay.replace("{d}", dayLabel(date, locale, { weekday: "long" }))}</button>
-            </form>
-          )}
           {!sailable && (
             <Link href={`/weather/harbour?stage=${idx + 1}&date=${date}`} className="flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
               {t.harbourDayIn.replace("{h}", stage.from.name)}
             </Link>
           )}
           {ctx.isCrew && ctx.dates.includes(date) && (
-            <Link href={`/weather/plan?change=${date}`} className="flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
+            <Link href={`/weather/plan?day=${date}`} className="flex min-h-12 items-center justify-center rounded-[14px] border border-rule font-bold">
               {t.changeDay}
             </Link>
           )}
@@ -259,9 +252,6 @@ async function WindOnTheWay({ stage, plan, settings, departure, t, locale }: { s
           <p className="rounded-2xl bg-nogo-pale p-4 text-nogo">{t.weatherError}</p>
         )}
       </div>
-      <Link href={`/weather/map?stage=${stage.index + 1}&dep=${departure}`} className="mt-4 inline-flex min-h-11 items-center text-sm font-bold">
-        {t.hourByHourMap}
-      </Link>
     </section>
   );
 }

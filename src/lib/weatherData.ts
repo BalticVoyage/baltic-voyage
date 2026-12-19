@@ -48,7 +48,8 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
     else windows.set(w.stage.index, w);
   }
   const first = ahead.map((s) => windows.get(s.index)).find(Boolean);
-  const horizon = Math.min(7, Math.max(1, settings.weatherReachDays));
+  // The planner needs tomorrow plus 3 days to decide and 2 more as an outlook.
+  const horizon = Math.min(7, Math.max(6, settings.weatherReachDays));
   const dates = (first?.days ?? []).filter((d) => d.runs.length > 0).map((d) => d.day.date).slice(0, horizon);
   const times = [...windows.values()].map((w) => w.fetchedAt).filter((x): x is number => x != null);
   return {

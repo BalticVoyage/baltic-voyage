@@ -2,7 +2,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { getPushPrefs, subscribePush, testPush, unsubscribePush, updatePushPrefs, type Prefs } from "@/app/weather/actions";
 
-type Labels = { title: string; enable: string; on: string; off: string; ios: string; unsupported: string; denied: string; verdict: string; wind: string; morning: string; test: string };
+type Labels = { title: string; enable: string; on: string; off: string; ios: string; unsupported: string; denied: string; verdict: string; wind: string; test: string };
 type Support = "checking" | "unsupported" | "ios-home" | "denied" | "ok";
 
 const keyBytes = (b64: string) => {
@@ -65,37 +65,37 @@ export function PushSettings({ publicKey, labels }: { publicKey: string; labels:
   };
 
   return (
-    <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-      <h2 className="font-semibold text-slate-900">🔔 {labels.title}</h2>
-      {support === "ios-home" && <p className="text-slate-700">{labels.ios}</p>}
-      {support === "unsupported" && <p className="text-slate-600">{labels.unsupported}</p>}
-      {support === "denied" && <p className="text-amber-800">{labels.denied}</p>}
+    <div className="flex flex-col gap-2 text-sm">
+      <h2 className="text-[22px] font-semibold">{labels.title}</h2>
+      {support === "ios-home" && <p>{labels.ios}</p>}
+      {support === "unsupported" && <p className="text-muted">{labels.unsupported}</p>}
+      {support === "denied" && <p className="text-caution">{labels.denied}</p>}
       {support === "ok" && (
         <>
-          {(["verdict", "wind", "morning"] as const).map((k) => (
-            <label key={k} className="flex min-h-10 items-center gap-3">
-              <input type="checkbox" checked={prefs[k]} onChange={(e) => change(k, e.target.checked)} className="h-5 w-5 accent-sky-900" />
+          {(["verdict", "wind"] as const).map((k) => (
+            <label key={k} className="flex min-h-11 items-center gap-3">
+              <input type="checkbox" checked={prefs[k] !== false} onChange={(e) => change(k, e.target.checked)} className="h-5 w-5 accent-magenta" />
               {labels[k]}
             </label>
           ))}
           {endpoint ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-emerald-800">✓ {labels.on}</span>
-              <button type="button" disabled={pending} onClick={() => start(async () => setMsg(JSON.stringify(await testPush(endpoint)) === '{"ok":true}' ? "✓" : "✗"))} className="min-h-10 rounded-lg border border-sky-900 px-3 text-sky-900">
+              <span className="font-bold text-go">{labels.on}</span>
+              <button type="button" disabled={pending} onClick={() => start(async () => setMsg(JSON.stringify(await testPush(endpoint)) === '{"ok":true}' ? "✓" : "✗"))} className="min-h-11 rounded-full border border-rule px-4 font-bold">
                 {labels.test}
               </button>
-              <button type="button" disabled={pending} onClick={disable} className="min-h-10 rounded-lg px-3 text-slate-600 underline">
+              <button type="button" disabled={pending} onClick={disable} className="min-h-11 px-3 text-muted underline">
                 {labels.off}
               </button>
             </div>
           ) : (
-            <button type="button" disabled={pending} onClick={enable} className="min-h-12 rounded-[14px] bg-ink px-4 font-bold text-white">
+            <button type="button" disabled={pending} onClick={enable} className="min-h-12 self-start rounded-full bg-ink px-5 font-bold text-white">
               {labels.enable}
             </button>
           )}
-          {msg && <p className="text-xs text-slate-600">{msg}</p>}
+          {msg && <p className="text-xs text-muted">{msg}</p>}
         </>
       )}
-    </section>
+    </div>
   );
 }

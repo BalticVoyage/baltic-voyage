@@ -67,6 +67,7 @@ export default async function Home() {
           : null;
   const focus = status?.phase === "underway" ? status.stage : status?.phase === "harbour" || status?.phase === "before" ? status.next : null;
   const plannedFocus = focus ? saved.get(focus.index) : undefined;
+  const threeDays = nextThreeDays(saved, stages, now, today, t, locale);
 
   return (
     <main className="with-tabs flex min-h-dvh flex-col">
@@ -87,6 +88,11 @@ export default async function Home() {
 
       {status?.phase === "underway" && <Underway s={status} tz={tzFor(status.stage.to.lat, status.stage.to.lon)} t={t} />}
       {focus && status?.phase !== "underway" && <NextStage stage={focus} planned={plannedFocus} t={t} locale={locale} />}
+      {threeDays && (
+        <Link href="/weather/plan" className="mx-5 mt-2 block rounded-[14px] bg-mist px-4 py-3 text-[15px] no-underline">
+          {threeDays}
+        </Link>
+      )}
 
       {focus && active && settings && (
         <Suspense fallback={<HoursFrame t={t} title={status?.phase === "underway" ? t.nextHours : t.windAtHarbour.replace("{h}", focus.from.name)} />}>
@@ -117,6 +123,23 @@ export default async function Home() {
       </section>
     </main>
   );
+}
+
+/** "Next 3 days: Sun Rødvig, Mon Klintholm, Tue harbour day", from our saved plan; null when nothing is planned. */
+function nextThreeDays(saved: Map<number, { day: string; departure: string | null }>, stages: Stage[], now: number, today: string, t: Messages, locale: Locale) {
+  const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const leavesToday = [...saved.values()].some((v) => v.day === today && v.departure && Date.parse(v.departure) / 1000 > now);
+  const start = leavesToday ? today : addDay(today, 1);
+  const dates = [0, 1, 2].map((n) => addDay(start, n));
+  const byDay = new Map<string, number[]>();
+  for (const [i, v] of saved) if (dates.includes(v.day)) byDay.set(v.day, [...(byDay.get(v.day) ?? []), i]);
+  if (!byDay.size) return null;
+  const items = dates.map((d) => {
+    const label = new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
+    const last = Math.max(...(byDay.get(d) ?? [-1]));
+    return `${label} ${last >= 0 ? stages[last].to.name : t.tdTodayStay}`;
+  });
+  return t.tdTodayLine.replace("{x}", items.join(", "));
 }
 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {

@@ -122,7 +122,8 @@ export async function loadBoatPosition(db: SupabaseClient, stages: Stage[], wps:
   const next = Math.max(0, stages.findIndex((st) => st.endNm > progress.nm + 0.5));
   const last = track.at(-1) ?? null;
   // On the route: limit by stage count too. Off the route (or never matched): by distance alone.
-  const reach = weatherReach(stages, s, last, !last || progress.offRouteNm !== null ? next : null);
+  // At least 6 days: the planner decides 3 days from tomorrow and shows 2 more as an outlook.
+  const reach = weatherReach(stages, { ...s, weatherReachDays: Math.max(6, s.weatherReachDays) }, last, !last || progress.offRouteNm !== null ? next : null);
   return { track, progressNm: progress.nm, next, reach };
 }
 
