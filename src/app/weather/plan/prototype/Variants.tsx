@@ -98,14 +98,82 @@ function Links({ c }: { c: ProtoChoice }) {
   );
 }
 
+const hm = (dur: string) => dur.replace(" h 00", " h");
+
+/** The same four facts for every departure, always in the same place, so times are easy to compare. */
+function Facts({ run, nm }: { run: ProtoRun; nm: number }) {
+  const cell = "flex flex-col gap-0.5 rounded-[14px] bg-mist px-3 py-2.5";
+  const label = "text-[12px] text-muted";
+  const value = "text-[17px] font-bold tabular-nums leading-tight";
+  return (
+    <div className="flex flex-col gap-1.5" aria-live="polite">
+      <div className={`flex items-baseline gap-3 rounded-[14px] px-3.5 py-3 transition-colors ${TONE_CLS[run.tone]}`}>
+        <span className="h-2.5 w-2.5 shrink-0 translate-y-[-1px] self-center rounded-full" style={{ background: TONE_DOT[run.tone] }} aria-hidden="true" />
+        <p className="text-[15px] leading-snug">
+          <strong>{run.assess}.</strong> {run.why}.
+        </p>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        <div className={cell}>
+          <span className={label}>Under way</span>
+          <span className={value}>{hm(run.dur)}</span>
+          <span className="text-[12px] text-muted">{nm} nm</span>
+        </div>
+        <div className={cell}>
+          <span className={label}>Wind</span>
+          <span className={value}>{run.windKn} kn</span>
+          <span className="text-[12px] text-muted">
+            {run.windDir}, gusts {run.gust}
+          </span>
+        </div>
+        <div className={cell}>
+          <span className={label}>Motoring</span>
+          <span className={value}>{run.motorMin ? `${run.motorMin} min` : "None"}</span>
+          <span className="text-[12px] text-muted">{run.motorMin ? "light wind" : "sailing all the way"}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The 3 days as one line of route: tap a day to plan it. Deliberately not cards, so it does not look like a choice. */
+function DayLine({ d, steps, k, onSelect }: { d: ProtoData; steps: Step[]; k: number; onSelect: (i: number) => void }) {
+  return (
+    <div role="tablist" aria-label="Days" className="grid grid-cols-3">
+      {steps.map((x, i) => {
+        const on = i === k;
+        const stay = x.c.id === "stay";
+        const tone = x.run?.tone ?? "rest";
+        return (
+          <button key={d.days[i].date} type="button" role="tab" aria-selected={on} onClick={() => onSelect(i)} className="group flex min-w-0 flex-col items-start pt-2 pb-2 text-left">
+            <span className={`pl-0.5 text-[13px] ${on ? "font-bold text-magenta" : "text-muted"}`}>{d.days[i].short}</span>
+            <span className="relative my-2 flex h-3 w-full items-center">
+              {i === 0 && <span className="absolute left-0 h-3 w-3 rounded-full border-2 border-ink bg-white" aria-hidden="true" />}
+              <span
+                className={`ml-3 mr-3 flex-1 ${stay ? "border-t-2 border-dotted border-[#7a93b0]" : on ? "h-[4px] rounded-full bg-magenta" : "h-[3px] rounded-full bg-ink/70"}`}
+                aria-hidden="true"
+              />
+              <span className="absolute right-0 h-3 w-3 rounded-full border-2 border-white" style={{ background: on ? "#a3176b" : TONE_DOT[tone], boxShadow: "0 0 0 1px #d5dee8" }} aria-hidden="true" />
+            </span>
+            <span className={`w-full truncate font-serif text-[17px] italic ${on ? "" : "text-ink/80"}`}>{stay ? `Stay` : x.c.dest}</span>
+            <span className="text-[12px] text-muted tabular-nums">{x.run ? `Leave ${x.run.dep}` : `in ${x.c.dest}`}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Planner({ d }: { d: ProtoData }) {
   const p = usePlan(d);
   const [sel, setSel] = useState(0);
   const k = Math.min(sel, p.steps.length - 1);
   const st = p.steps[k];
   const day = d.days[k];
-  const sailing = p.steps.filter((x) => x.c.id !== "stay");
-  const end = p.steps.at(-1)!.c.dest;
+  const last = p.steps.length - 1;
+  const lastDay = d.days[last];
+  const end = p.steps[last].c.dest;
+  const sailing = p.steps.some((x) => x.c.id !== "stay");
 
   const { routes, pins } = useMemo(() => {
     const routes: MapRoute[] = [];
@@ -116,59 +184,44 @@ export function Planner({ d }: { d: ProtoData }) {
       const [lon, lat] = x.c.coords.at(-1)!;
       pins.push({ lon, lat, label: d.days[i].short, text: `${d.days[i].heading}: ${x.c.dest}`, tone: i === k ? "magenta" : "plum" });
     });
-    // Always show where we start, also on 3 harbour days.
     const c0 = p.steps[0].c.coords[0];
     if (c0) routes.push({ id: "start", color: "#13294b", active: true, coords: [c0, c0], harbours: [{ name: p.steps[0].node.from, lon: c0[0], lat: c0[1] }] });
     return { routes, pins };
   }, [p.steps, k, d.days]);
 
-  const lastDay = d.days[p.steps.length - 1];
+  const select = (i: number) => {
+    setSel(i);
+    document.getElementById("day-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
     <div className="flex w-full flex-col pb-28">
-      <div className="relative h-[42vh] min-h-[280px] overflow-hidden bg-mist">
+      <div className="relative h-[38vh] min-h-[260px] overflow-hidden bg-mist">
         <VoyageMap compact track={[]} fit="routes" routes={routes} pins={pins} />
-        <div className="pointer-events-none absolute top-5 left-5 [text-shadow:0_0_8px_#fff,0_0_3px_#fff]">
+        <div className="pointer-events-none absolute top-5 left-5 [text-shadow:0_0_10px_#fff,0_0_4px_#fff,0_0_2px_#fff]">
           <p className="text-[13px] text-muted">From {p.steps[0].node.from}</p>
-          <h1 className="font-serif text-[40px] leading-none font-semibold">Next 3 days</h1>
+          <h1 className="font-serif text-[38px] leading-none font-semibold">Next 3 days</h1>
         </div>
-        <p className="pointer-events-none absolute right-24 bottom-5 left-5 font-serif text-[24px] leading-tight font-medium italic [text-shadow:0_0_8px_#fff,0_0_3px_#fff]">
-          {sailing.length ? `${end} by ${lastDay.heading === "Tomorrow" ? "tomorrow" : lastDay.heading}` : `Staying in ${end}`}
-        </p>
       </div>
 
       <div className="mx-auto w-full max-w-2xl px-5">
-        {d.changed && <p className="mt-4 rounded-[14px] bg-caution-pale px-3.5 py-3 text-sm text-caution">The newest forecast changed tomorrow: {d.changed}</p>}
+        <p className="mt-4 font-serif text-[22px] leading-tight italic">{sailing ? `${end} by ${lastDay.heading.toLowerCase() === "tomorrow" ? "tomorrow" : lastDay.heading}` : `Staying in ${end}`}</p>
+        {d.changed && <p className="mt-3 rounded-[14px] bg-caution-pale px-3.5 py-3 text-sm text-caution">The newest forecast changed tomorrow: {d.changed}</p>}
 
-        <div role="tablist" aria-label="Days" className="mt-4 grid grid-cols-3 gap-1.5">
-          {p.steps.map((x, i) => {
-            const on = i === k;
-            return (
-              <button
-                key={d.days[i].date}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => setSel(i)}
-                className={`flex min-w-0 flex-col items-start rounded-2xl px-3 py-2.5 text-left transition-colors ${on ? "bg-ink text-white" : "bg-mist"}`}
-              >
-                <span className="flex items-center gap-1.5 text-[12px] font-bold">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[x.run?.tone ?? x.c.tone] }} aria-hidden="true" />
-                  {d.days[i].short}
-                </span>
-                <span className="w-full truncate font-serif text-[17px] italic">{x.c.id === "stay" ? "Stay" : x.c.dest}</span>
-                <span className={`text-[12px] tabular-nums ${on ? "text-white/75" : "text-muted"}`}>{x.run ? `Leave ${x.run.dep}` : "Harbour day"}</span>
-              </button>
-            );
-          })}
+        <div className="mt-2">
+          <DayLine d={d} steps={p.steps} k={k} onSelect={select} />
         </div>
 
-        <section role="tabpanel" aria-label={day.heading} className="mt-6">
-          <p className="text-[13px] text-muted">{day.dateLabel}</p>
-          <h2 className="font-serif text-[28px] leading-tight font-medium italic">{st.c.id === "stay" ? `Stay in ${st.node.from}` : `${st.node.from} to ${st.c.dest}`}</h2>
+        <section id="day-panel" role="tabpanel" aria-label={day.heading} className="mt-5 scroll-mt-4 border-t border-hair pt-5">
+          <p className="text-[13px] text-muted">
+            Day {k + 1} of 3, {day.dateLabel}
+          </p>
+          <h2 className="mt-0.5 text-[22px] font-semibold">Where to from {st.node.from}?</h2>
 
-          <div role="radiogroup" aria-label={`What we do on ${day.heading}`} className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pt-3 pb-1">
+          <div role="radiogroup" aria-label={`Where to on ${day.heading}`} className="mt-3 flex flex-col gap-2">
             {st.node.choices.map((c, i) => {
               const on = i === st.ci;
+              const r = c.runs[c.runIdx];
               return (
                 <button
                   key={c.id}
@@ -176,45 +229,51 @@ export function Planner({ d }: { d: ProtoData }) {
                   role="radio"
                   aria-checked={on}
                   onClick={() => p.pick(k, i)}
-                  className={`flex shrink-0 snap-start flex-col items-start gap-1 rounded-2xl px-4 py-3 text-left ${on ? "border-2 border-magenta bg-[#fdf5f9]" : "border border-rule bg-white"}`}
+                  className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors ${on ? "border-2 border-magenta bg-[#fdf5f9]" : "border border-rule bg-white"}`}
                 >
-                  <span className="flex items-center gap-2 text-[12px] font-bold">
-                    <span className="h-2 w-2 rounded-full" style={{ background: TONE_DOT[c.tone] }} aria-hidden="true" />
-                    {c.recommended ? "Recommended" : c.badge}
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-magenta" : "border-rule"}`} aria-hidden="true">
+                    {on && <span className="h-2.5 w-2.5 rounded-full bg-magenta" />}
                   </span>
-                  <span className="font-serif text-xl italic">{c.id === "stay" ? "Stay" : c.dest}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate font-serif text-[20px] italic">{c.id === "stay" ? `Stay in ${c.dest}` : c.id === "two" ? `Straight on to ${c.dest}` : c.dest}</span>
+                      {c.recommended && <span className="shrink-0 text-[12px] font-bold text-magenta">Recommended</span>}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[r?.tone ?? "rest"] }} aria-hidden="true" />
+                      {r ? `${r.assess}, ${c.nm} nm, about ${hm(r.dur)}` : c.badge}
+                    </span>
+                  </span>
                 </button>
               );
             })}
           </div>
 
           {st.run ? (
-            <div className="mt-5">
-              <div className="flex items-end justify-between">
-                <p className="text-[44px] leading-none font-bold tabular-nums">{st.run.dep}</p>
-                <p className="pb-1 text-right text-[15px]">
-                  <span className="text-muted">in at </span>
-                  <strong>{st.run.arr}</strong>
-                  {st.run.arrNextDay && <span className="text-muted"> next day</span>}
-                  <span className="block text-[13px] text-muted">
-                    {st.c.nm} nm, {st.run.wind}
+            <div className="mt-6">
+              <h3 className="text-[15px] font-bold">When we leave</h3>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <button type="button" disabled={st.ri === 0} onClick={() => p.shift(k, -1)} className="flex h-11 min-w-11 items-center justify-center rounded-full border border-rule px-3.5 text-sm font-bold disabled:opacity-30">
+                  Earlier
+                </button>
+                <p className="text-center leading-tight">
+                  <span className="block text-[40px] leading-none font-bold tabular-nums">{st.run.dep}</span>
+                  <span className="text-[13px] text-muted tabular-nums">
+                    in at {st.run.arr}
+                    {st.run.arrNextDay ? " next day" : ""}
                   </span>
                 </p>
+                <button type="button" disabled={st.ri >= st.c.runs.length - 1} onClick={() => p.shift(k, 1)} className="flex h-11 min-w-11 items-center justify-center rounded-full border border-rule px-3.5 text-sm font-bold disabled:opacity-30">
+                  Later
+                </button>
               </div>
-              <div className="mt-3">
+              <div className="mt-4">
                 <Strip bands={st.node.bands} run={st.run} />
               </div>
-              {st.c.runs.length > 1 && (
-                <div className="mt-2 flex justify-between">
-                  <button type="button" disabled={st.ri === 0} onClick={() => p.shift(k, -1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
-                    Leave earlier
-                  </button>
-                  <button type="button" disabled={st.ri >= st.c.runs.length - 1} onClick={() => p.shift(k, 1)} className="min-h-11 text-sm font-bold disabled:opacity-30">
-                    Leave later
-                  </button>
-                </div>
-              )}
-              <p className={`mt-2 rounded-[14px] px-3.5 py-3 text-sm ${TONE_CLS[st.run.tone]}`}>{st.run.note}</p>
+              <div className="mt-3">
+                <Facts run={st.run} nm={st.c.nm} />
+              </div>
+              {st.c.id === "two" && <p className="mt-2 text-sm text-muted">{st.c.why}</p>}
             </div>
           ) : (
             <div className="mt-5 rounded-[18px] bg-rest-pale px-4 py-4">
@@ -225,18 +284,32 @@ export function Planner({ d }: { d: ProtoData }) {
           )}
           <div className="mt-2">
             <Links c={st.c} />
-            <Chosen show={p.touched === k} text={k < p.steps.length - 1 ? `Chosen. The days after now start from ${st.c.dest}.` : undefined} />
+            <Chosen show={p.touched === k} text={k < last ? `Chosen. ${d.days[k + 1].heading} now starts from ${st.c.dest}.` : undefined} />
           </div>
-          {k < p.steps.length - 1 && (
-            <button type="button" onClick={() => setSel(k + 1)} className="mt-3 min-h-11 w-full rounded-full border border-rule text-sm font-bold">
-              Next: {d.days[k + 1].heading}
+
+          {k < last ? (
+            <button type="button" onClick={() => select(k + 1)} className="mt-4 min-h-12 w-full rounded-full bg-ink text-[15px] font-bold text-white">
+              Plan {d.days[k + 1].heading}
             </button>
+          ) : (
+            <div className="mt-6 rounded-[20px] border border-go/25 bg-go-pale px-4 py-4 text-go">
+              <p className="font-serif text-[22px] italic">The next 3 days are planned</p>
+              <ol className="mt-2 flex flex-col gap-1 text-[15px] text-ink">
+                {p.steps.map((x, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="w-20 shrink-0 font-bold">{d.days[i].short}</span>
+                    <span>{x.run ? `${x.node.from} to ${x.c.dest}, leave ${x.run.dep}` : `Stay in ${x.c.dest}`}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-3 text-sm text-ink/80">Your choices count right away; there is nothing to save. If a new forecast makes one of them worse, your phone tells you. Each evening the next day moves into the 3 days, and you plan it here.</p>
+            </div>
           )}
         </section>
 
         <section className="mt-9">
-          <h2 className="text-[22px] font-semibold">Then, less certain</h2>
-          <p className="mt-0.5 text-sm text-muted">Follows from where {lastDay.heading === "Tomorrow" ? "tomorrow" : lastDay.heading} ends. You decide these days when they are closer.</p>
+          <h2 className="text-[22px] font-semibold">After that, less certain</h2>
+          <p className="mt-0.5 text-sm text-muted">Starts where {lastDay.heading} ends. Only an outlook: you plan these days once they are within the 3 days.</p>
           <ol className="relative mt-4 flex flex-col gap-4 pl-6 opacity-70">
             <span className="absolute top-2 bottom-2 left-[5px] w-0.5 border-l-2 border-dashed border-rule" aria-hidden="true" />
             {p.later.map((l) => (

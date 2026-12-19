@@ -19,8 +19,13 @@ export type ProtoRun = {
   gust: number;
   wind: string;
   motorMin: number;
-  /** One line: what this departure means (reasons, or the good news). */
-  note: string;
+  /** Time under way, e.g. "6 h 05". */
+  dur: string;
+  /** The same 4 facts for every departure: assessment, why, wind, motoring. */
+  assess: string;
+  why: string;
+  windDir: string;
+  windKn: string;
   depH: number;
   arrH: number;
 };
@@ -73,7 +78,7 @@ export function buildProto(ctx: WeatherContext, t: Messages, locale: string, now
   const d0 = ctx.dates.indexOf(D0);
   const dates = ctx.dates.slice(d0, d0 + 3);
   const outlook = ctx.dates.slice(d0 + 3, d0 + 5);
-  const fmt = (date: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...o, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  const fmt = (date: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
   const s = ctx.settings;
 
   const runsOf = (stage: Stage, D: string, notBefore = 0) => {
@@ -93,7 +98,11 @@ export function buildProto(ctx: WeatherContext, t: Messages, locale: string, now
       gust: Math.round(r.maxGust),
       wind: `${compass(r.avgDir, "en")} ${r.avgWind.toFixed(0)}–${r.maxWind.toFixed(0)} kn`,
       motorMin,
-      note: reasons.length ? `${reasons.join(". ")}.` : `Gusts stay under ${Math.round(r.maxGust) + 1} kn${motorMin ? `, ${motorMin} min of motoring` : ", no motoring"}.`,
+      dur: `${Math.floor(r.hours)} h ${String(Math.round((r.hours % 1) * 60)).padStart(2, "0")}`,
+      assess: BADGE[TONE[r.verdict]],
+      why: reasons.length ? reasons.join(". ") : "Within your limits all the way",
+      windDir: compass(r.avgDir, "en"),
+      windKn: `${r.avgWind.toFixed(0)}–${r.maxWind.toFixed(0)}`,
       depH: localH(r.departure, sw.fromOffset),
       arrH: localH(r.arrival, sw.toOffset) + (localDate(r.arrival, sw.toOffset) > localDate(r.departure, sw.fromOffset) ? 24 : 0),
     };
@@ -183,6 +192,7 @@ export function buildProto(ctx: WeatherContext, t: Messages, locale: string, now
             const both: Run = { ...r, arrival: r2.arrival, hours: r.hours + r2.hours + 0.75, motorHours: r.motorHours + r2.motorHours, maxGust: Math.max(r.maxGust, r2.maxGust), maxWind: Math.max(r.maxWind, r2.maxWind), nogo: [...r.nogo, ...r2.nogo], caution: [...r.caution, ...r2.caution], verdict: r.verdict === "go" && r2.verdict === "go" ? "go" : "caution" };
             const pr = toRun(both, { fromOffset: w.fromOffset, toOffset: w2.toOffset });
             const long = both.hours > s.maxHoursPerDay;
+            if (long) Object.assign(pr, { tone: "caution", assess: "Long day", why: [`More than your ${s.maxHoursPerDay} h under way`, ...(pr.why.startsWith("Within") ? [] : [pr.why])].join(". ") });
             choices.push({
               id: "two",
               title: `Straight on to ${st2.to.name}`,
@@ -245,7 +255,7 @@ export function buildProto(ctx: WeatherContext, t: Messages, locale: string, now
     root,
     nodes,
     later,
-    asOf: ctx.fetchedAt ? new Date(ctx.fetchedAt * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }) : "",
+    asOf: ctx.fetchedAt ? new Date(ctx.fetchedAt * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }) : "",
     changed,
   };
 }

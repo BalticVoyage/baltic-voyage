@@ -40,7 +40,10 @@ export function VoyageMap({ track, routes = [], fit = "track", pins = [], compac
         style,
         center: coords.at(-1) ?? HOME,
         zoom: coords.length ? 9 : 5,
+        ...(compact ? { attributionControl: { compact: true } } : {}),
       });
+      // Small maps: credits behind the (i) button instead of over the chart.
+      if (compact) map.once("load", () => box.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
       if (!compact) {
         map.addControl(new maplibregl.NavigationControl(), "top-right");
         map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-right");
