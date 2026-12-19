@@ -200,6 +200,7 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
       routes.push({ id: `d${i}-${x.c.id}`, color: i === k ? "#a3176b" : "#13294b", active: true, strong: i === k, coords: x.c.coords, harbours: [] });
       const [lon, lat] = x.c.coords.at(-1)!;
       pins.push({ lon, lat, label: d.days[i].short, text: `${d.days[i].heading}: ${x.c.dest}`, tone: i === k ? "magenta" : "plum" });
+      if (i === k) for (const f of x.c.fallbacks) pins.push({ lon: f.lon, lat: f.lat, label: "⚓", text: f.name, tone: "plum" });
     });
     const c0 = p.steps[0].c.coords[0];
     if (c0) routes.push({ id: "start", color: "#13294b", active: true, coords: [c0, c0], harbours: [{ name: p.steps[0].node.from, lon: c0[0], lat: c0[1] }] });
@@ -305,6 +306,24 @@ export function Planner({ d, L, crew, startDay = 0 }: { d: ThreeDays; L: TdLabel
                 <Facts run={st.run} nm={st.c.nm} L={L} />
               </div>
               {st.c.id === "two" && <p className="mt-2 text-sm text-muted">{st.c.why}</p>}
+              <div className="mt-4">
+                <h3 className="text-[15px] font-bold">{L.tdFallbacks}</h3>
+                {st.c.fallbacks.length ? (
+                  <ul className="mt-1 flex flex-col gap-1 text-sm">
+                    {st.c.fallbacks.map((f) => (
+                      <li key={f.name} className="flex items-baseline gap-2">
+                        <span className="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-plum" aria-hidden="true" />
+                        <span>
+                          {L.tdFallbackLine.replace("{h}", f.name).replace("{along}", String(f.along)).replace("{off}", String(f.off))}
+                          {!f.kept && <span className="text-muted"> ({L.tdUnchecked})</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-muted">{L.tdNoFallback}</p>
+                )}
+              </div>
             </div>
           ) : (
             <div className="mt-5 rounded-[18px] bg-rest-pale px-4 py-4">

@@ -6,6 +6,7 @@ import { unstable_cache } from "next/cache";
 import { loadBoatPosition, loadPlans, loadSettings, trackFor, type FullSettings, type Plan } from "./planData";
 import { windowsFor, type StageWindows } from "./windows";
 import { loadStagePlan, stagePlanRows, type SavedStage } from "./stagePlans";
+import { fallbackRows, loadFallbacks, type Fallback } from "./fallbacks";
 import type { StageWx } from "./planner";
 
 export type WeatherContext = {
@@ -20,6 +21,8 @@ export type WeatherContext = {
   /** Local dates (at the boat) that the plan and the matrix cover. */
   dates: string[];
   saved: Map<number, SavedStage>;
+  /** Fallback harbours of the active route, kept and proposed. */
+  fallbacks: Fallback[];
   fetchedAt: number | null;
   /** The forecast shown is older than 4 h. */
   stale: boolean;
@@ -37,10 +40,11 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
   const plan = plans.find((p) => p.isActive) ?? plans[0];
   if (!settings || !plan) return null;
   const savedRows = stagePlanRows(db, plan.id);
+  const fbRows = fallbackRows(db, plan.id);
   const stages = buildStages(plan.waypoints, settings);
   const pos = await loadBoatPosition(db, stages, plan.waypoints, settings, track);
   const ahead = pos.reach.stages.filter((i) => i >= pos.next).map((i) => stages[i]);
-  const [res, saved] = await Promise.all([cachedWindows(ahead, plan, settings), loadStagePlan(db, plan.id, stages, savedRows)]);
+  const [res, saved, fallbacks] = await Promise.all([cachedWindows(ahead, plan, settings), loadStagePlan(db, plan.id, stages, savedRows), loadFallbacks(db, plan.id, fbRows)]);
   const windows = new Map<number, StageWindows>();
   const failed: Stage[] = [];
   for (const w of res) {
@@ -62,6 +66,7 @@ export async function loadWeather(db: SupabaseClient, opts: { userId?: string } 
     failed,
     dates,
     saved,
+    fallbacks,
     fetchedAt: times.length ? Math.min(...times) : null,
     stale: times.length > 0 && Date.now() / 1000 - Math.min(...times) > 4 * 3600,
     isCrew: (me.data as { role?: string } | null)?.role === "crew",

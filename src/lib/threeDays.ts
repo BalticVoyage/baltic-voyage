@@ -46,6 +46,8 @@ export type DayChoice = {
   ideasHref: string | null;
   again: string | null;
   coords: [number, number][];
+  /** Harbours to go in on the way if the weather turns: name, nm after leaving, nm off the route. */
+  fallbacks: { name: string; along: number; off: number; kept: boolean; lat: number; lon: number }[];
   /** Key of the next day's situation (a node), or of the outlook after day 3. */
   next: string;
 };
@@ -156,6 +158,15 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
     });
   };
 
+  const fallbacksOf = (stages: Stage[]) => {
+    let before = 0;
+    return stages.flatMap((st) => {
+      const out = ctx.fallbacks.filter((f) => f.fromWp === st.from.id).map((f) => ({ name: f.name, along: Math.round(before + f.alongNm), off: Math.round(f.offNm * 10) / 10, kept: f.kept, lat: f.lat, lon: f.lon }));
+      before += st.nm;
+      return out;
+    });
+  };
+
   const nodes: Record<string, DayNode> = {};
   const later: Record<string, OutlookLine[]> = {};
   const keyOf = (k: number, done: number, rest: boolean) => (k < dates.length ? `${k}:${done}:${rest ? 1 : 0}` : `L:${done}:${rest ? 1 : 0}`);
@@ -197,6 +208,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
           ideasHref: null,
           again: null,
           coords: coordsOf([st]),
+          fallbacks: fallbacksOf([st]),
           next: visit(k + 1, done + 1, localDate(r.arrival, w.toOffset) > D || st.to.stayNights > 0),
         });
         // Straight on: the stage after it the same day (making miles; never recommended).
@@ -222,6 +234,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
               ideasHref: null,
               again: null,
               coords: coordsOf([st, st2]),
+              fallbacks: fallbacksOf([st, st2]),
               next: visit(k + 1, done + 2, st2.to.stayNights > 0),
             });
           }
@@ -244,6 +257,7 @@ export function buildThreeDays(ctx: WeatherContext, t: Messages, locale: Locale,
       ideasHref: st ? `/weather/harbour?stage=${st.index + 1}&date=${D}` : null,
       again: st ? (after ? t.tdAgainOn.replace("{h}", st.to.name).replace("{d}", after.day) : t.tdAgainNot.replace("{h}", st.to.name)) : null,
       coords: at ? [[at.lon, at.lat]] : [],
+      fallbacks: [],
       next: visit(k + 1, done, false),
     });
     node.choices = choices;

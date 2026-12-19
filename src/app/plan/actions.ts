@@ -56,3 +56,16 @@ export async function deleteTripEvent(formData: FormData) {
   await supabase.from("trip_events").delete().eq("id", String(formData.get("id") ?? ""));
   revalidatePath("/plan");
 }
+
+/** Fallback harbours: the crew keeps a proposal after checking it on the chart, or deletes it. */
+export async function keepFallback(formData: FormData) {
+  const supabase = await createClient();
+  await supabase.from("fallback_harbours").update({ status: "kept" }).eq("id", String(formData.get("id") ?? ""));
+  revalidatePath("/plan");
+}
+
+export async function deleteFallback(formData: FormData) {
+  const supabase = await createClient();
+  await supabase.from("fallback_harbours").delete().eq("id", String(formData.get("id") ?? ""));
+  revalidatePath("/plan");
+}

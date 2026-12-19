@@ -11,6 +11,8 @@ import { SettingsForm } from "@/components/plan/SettingsForm";
 import { MakeActiveButton } from "@/components/plan/MakeActiveButton";
 import { FixedDates } from "@/components/plan/FixedDates";
 import { indicativeSchedule, type TripEvent } from "@/lib/schedule";
+import { loadFallbacks } from "@/lib/fallbacks";
+import { Fallbacks } from "@/components/plan/Fallbacks";
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   const { plan: planParam } = await searchParams;
@@ -59,6 +61,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   }));
   const eventAtStage = new Map<number, string>();
   for (const p of schedule.events) if (p.stagesDone > 0) eventAtStage.set(p.stagesDone - 1, p.event.title);
+  const fallbacks = await loadFallbacks(supabase, selected.plan.id);
+  for (const f of fallbacks) pins.push({ lat: f.lat, lon: f.lon, label: "⚓", text: `${t.fbTitle}: ${f.name}${f.kept ? "" : ` (${t.fbUnchecked})`}` });
   const daysToStart = Math.ceil((Date.parse(`${settings.startDate}T00:00:00Z`) - now.getTime()) / 86_400_000);
 
   const endLabel = new Date(`${settings.endDate}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
@@ -122,6 +126,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           settings={settings}
           isCrew={isCrew}
           locale={locale}
+          t={t}
+        />
+
+        <Fallbacks
+          legs={selected.stages.map((st) => ({ index: st.index, fromId: st.from.id, from: st.from.name, to: st.to.name, done: st.endNm <= selected.summary.progressNm + 1 }))}
+          fallbacks={fallbacks}
+          isCrew={isCrew}
           t={t}
         />
 
